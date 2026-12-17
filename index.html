@@ -7,6 +7,12 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>InBody DDX Трекер</title>
   <link rel="manifest" href="manifest.json">
+  <script type="module">
+    import * as pdfjsLib from './pdf.min.mjs';
+    window.pdfjsLib = pdfjsLib;
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = './pdf.worker.min.mjs';
+  </script>
+  <script src="chart.umd.min.js"></script>
   <style>
     :root { --bg: #f2f2f7; --card: #ffffff; --text: #1c1c1e; --sub: #8e8e93; --accent: #ff5500; --green: #34c759; --red: #ff3b30; }
     body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; padding-bottom: 40px; }
