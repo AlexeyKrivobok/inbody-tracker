@@ -1,4 +1,4 @@
-const APP_VERSION = 'v2.2';
+const APP_VERSION = 'v2.3';
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
@@ -249,18 +249,18 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
   });
 }
 
-function renderSegVisual(title, zones, prevZones, inverse, accentColor) {
+function renderSegVisual(title, subtitle, zones, startZones, inverse, accentColor) {
   const renderCard = (z, p, extraClass = '') => {
     const pct = z?.pct ?? 0;
     const barW = Math.min(100, Math.max(8, Math.round((pct / 130) * 100)));
     const statusText = pct >= 110 ? 'Выше нормы' : (pct >= 90 ? 'Норма' : 'Ниже нормы');
     return `
       <div style="background:#f9f9fb; border-radius:12px; padding:10px; ${extraClass}">
-        <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#8e8e93;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:4px; font-size:11px; color:#8e8e93; line-height:1.2;">
           <span>${z.label}</span>
-          <span>${statusText}</span>
+          <span style="text-align:right; white-space:nowrap;">${statusText}</span>
         </div>
-        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:4px;">
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:5px;">
           <span style="font-size:17px; font-weight:700; color:#1c1c1e;">${z ? z.kg + ' кг' : '—'}</span>
           <span style="font-size:12px; font-weight:600;">${formatDelta(z?.kg, p?.kg, 'кг', inverse)}</span>
         </div>
@@ -274,28 +274,44 @@ function renderSegVisual(title, zones, prevZones, inverse, accentColor) {
 
   return `
     <div class="chart-box">
-      <div class="card-title">${title}</div>
+      <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
+        <div class="card-title" style="margin-bottom:0;">${title}</div>
+        <div style="font-size:11px; color:#8e8e93;">${subtitle}</div>
+      </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
-        ${renderCard(zones.la, prevZones?.la)}
-        ${renderCard(zones.ra, prevZones?.ra)}
-        ${renderCard(zones.tr, prevZones?.tr, 'grid-column: 1 / -1;')}
-        ${renderCard(zones.ll, prevZones?.ll)}
-        ${renderCard(zones.rl, prevZones?.rl)}
+        ${renderCard(zones.la, startZones?.la)}
+        ${renderCard(zones.ra, startZones?.ra)}
+        ${renderCard(zones.tr, startZones?.tr, 'grid-column: 1 / -1;')}
+        ${renderCard(zones.ll, startZones?.ll)}
+        ${renderCard(zones.rl, startZones?.rl)}
       </div>
     </div>
   `;
 }
 
+function showVersionBadge() {
+  let badge = document.getElementById('topVerBadge');
+  if (!badge) {
+    const h1Span = document.querySelector('h1 span');
+    if (h1Span) {
+      badge = document.createElement('span');
+      badge.id = 'topVerBadge';
+      badge.style.cssText = 'font-size:12px; font-weight:600; color:#8e8e93; background:#e5e5ea; padding:2px 7px; border-radius:6px; margin-left:8px; vertical-align:middle;';
+      h1Span.appendChild(badge);
+    }
+  }
+  if (badge) badge.textContent = APP_VERSION;
+}
+
 function render() {
-  const verEl = document.getElementById('appVer');
-  if (verEl) verEl.textContent = APP_VERSION;
+  showVersionBadge();
 
   const container = document.getElementById('content');
   charts.forEach(c => c.destroy());
   charts = [];
 
   if (!records.length) {
-    container.innerHTML = '<div class="empty">Нажми кнопку выше и выбери PDF-файлы из папки в «Файлах» iPhone.<br><br>Данные хранятся только в памяти твоего устройства.</div>';
+    container.innerHTML = `<div class="empty">Нажми кнопку выше и выбери PDF-файлы из папки в «Файлах» iPhone.<br><br>Данные хранятся только в памяти твоего устройства.<div style="margin-top:24px; font-size:11px; color:#aeaeb2;">Версия приложения: ${APP_VERSION}</div></div>`;
     return;
   }
 
@@ -310,9 +326,12 @@ function render() {
   let segHTML = '';
   if (last.seg) {
     const s = last.seg;
-    const p = prev.seg || {};
+    const baseRec = viewRecords.length > 1 ? first : last;
+    const b = baseRec.seg || {};
+    const subLabel = viewRecords.length > 1 ? `с ${baseRec.date}` : `${last.date}`;
     segHTML = renderSegVisual(
-      'Сегментарный анализ: Мышцы',
+      'Сегменты: Мышцы',
+      `изм. ${subLabel}`,
       {
         la: { label: 'Левая рука', ...s.mLA },
         ra: { label: 'Правая рука', ...s.mRA },
@@ -320,11 +339,12 @@ function render() {
         ll: { label: 'Левая нога', ...s.mLegsL },
         rl: { label: 'Правая нога', ...s.mRL }
       },
-      { la: p.mLA, ra: p.mRA, tr: p.mTrunk, ll: p.mLegsL, rl: p.mRL },
+      { la: b.mLA, ra: b.mRA, tr: b.mTrunk, ll: b.mLegsL, rl: b.mRL },
       false,
       '#34c759'
     ) + renderSegVisual(
-      'Сегментарный анализ: Жир',
+      'Сегменты: Жир',
+      `изм. ${subLabel}`,
       {
         la: { label: 'Левая рука', ...s.fLA },
         ra: { label: 'Правая рука', ...s.fRA },
@@ -332,7 +352,7 @@ function render() {
         ll: { label: 'Левая нога', ...s.fLL },
         rl: { label: 'Правая нога', ...s.fRL }
       },
-      { la: p.fLA, ra: p.fRA, tr: p.fTrunk, ll: p.fLL, rl: p.fRL },
+      { la: b.fLA, ra: b.fRA, tr: b.fTrunk, ll: b.fLL, rl: b.fRL },
       true,
       '#ff5500'
     );
