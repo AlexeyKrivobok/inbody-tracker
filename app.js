@@ -81,7 +81,7 @@ function parseDDXReport(rawText) {
 
 function calcAvg(key, decimals = 1) {
   const vals = records.map(r => r[key]).filter(v => v !== null && !isNaN(v));
-  if (!vals.length) return '—';
+  if (!vals.length) return null;
   const sum = vals.reduce((acc, v) => acc + v, 0);
   return +(sum / vals.length).toFixed(decimals);
 }
@@ -118,6 +118,68 @@ function clearData() {
   }
 }
 
+function buildSingleMetricChart(canvasId, labels, dataPoints, avgValue, labelName, unit, lineColor, fillColor) {
+  const avgLine = avgValue !== null ? labels.map(() => avgValue) : [];
+  const datasets = [
+    {
+      label: `${labelName} (${unit})`,
+      data: dataPoints,
+      borderColor: lineColor,
+      backgroundColor: fillColor,
+      borderWidth: 2.5,
+      pointRadius: 4,
+      pointHoverRadius: 6,
+      pointBackgroundColor: lineColor,
+      fill: true,
+      tension: 0.25
+    }
+  ];
+
+  if (avgValue !== null) {
+    datasets.push({
+      label: `Среднее: ${avgValue} ${unit}`,
+      data: avgLine,
+      borderColor: '#8e8e93',
+      borderWidth: 1.5,
+      borderDash:,
+      pointRadius: 0,
+      pointHoverRadius: 0,
+      fill: false
+    });
+  }
+
+  return new window.Chart(document.getElementById(canvasId), {
+    type: 'line',
+    data: { labels, datasets },
+    options: {
+      responsive: true,
+      interaction: { mode: 'index', intersect: false },
+      plugins: {
+        legend: {
+          position: 'bottom',
+          labels: { boxWidth: 14, usePointStyle: false, font: { size: 12 } }
+        },
+        tooltip: {
+          callbacks: {
+            label: (ctx) => `${ctx.dataset.label.split(':')[0]}: ${ctx.parsed.y} ${unit}`
+          }
+        }
+      },
+      scales: {
+        x: {
+          grid: { display: false },
+          ticks: { maxRotation: 45, minRotation: 0, font: { size: 11 } }
+        },
+        y: {
+          grace: '15%',
+          grid: { color: '#f2f2f7' },
+          ticks: { font: { size: 11 } }
+        }
+      }
+    }
+  });
+}
+
 function render() {
   const container = document.getElementById('content');
   charts.forEach(c => c.destroy());
@@ -148,33 +210,38 @@ function render() {
       <div class="card">
         <div class="card-title">Вес (пред. / сред.)</div>
         <div class="card-val">${last.weight} кг</div>
-        <div class="delta">${formatDelta(last.weight, prev.weight, 'кг', true)} <span style="color:#8e8e93">/ ср. ${avgWeight} кг</span></div>
+        <div class="delta">${formatDelta(last.weight, prev.weight, 'кг', true)} <span style="color:#8e8e93">/ ср. ${avgWeight ?? '—'} кг</span></div>
       </div>
       <div class="card">
         <div class="card-title">Мышцы (пред. / сред.)</div>
         <div class="card-val">${last.muscle} кг</div>
-        <div class="delta">${formatDelta(last.muscle, prev.muscle, 'кг', false)} <span style="color:#8e8e93">/ ср. ${avgMuscle} кг</span></div>
+        <div class="delta">${formatDelta(last.muscle, prev.muscle, 'кг', false)} <span style="color:#8e8e93">/ ср. ${avgMuscle ?? '—'} кг</span></div>
       </div>
       <div class="card">
         <div class="card-title">Жир (пред. / сред.)</div>
         <div class="card-val">${last.fatPct} %</div>
-        <div class="delta">${formatDelta(last.fatPct, prev.fatPct, '%', true)} <span style="color:#8e8e93">/ ср. ${avgFat}%</span></div>
+        <div class="delta">${formatDelta(last.fatPct, prev.fatPct, '%', true)} <span style="color:#8e8e93">/ ср. ${avgFat ?? '—'}%</span></div>
       </div>
       <div class="card">
         <div class="card-title">Висц. жир (пред. / сред.)</div>
         <div class="card-val">${last.visceral ?? '—'}</div>
-        <div class="delta">${formatDelta(last.visceral, prev.visceral, '', true)} <span style="color:#8e8e93">/ ср. ${avgVisceral}</span></div>
+        <div class="delta">${formatDelta(last.visceral, prev.visceral, '', true)} <span style="color:#8e8e93">/ ср. ${avgVisceral ?? '—'}</span></div>
       </div>
     </div>
 
     <div class="chart-box">
-      <div class="card-title">Вес и Мышцы (кг)</div>
-      <canvas id="massChart"></canvas>
+      <div class="card-title">Динамика веса (кг)</div>
+      <canvas id="weightChart"></canvas>
     </div>
 
     <div class="chart-box">
       <div class="card-title">Процент жира (%)</div>
       <canvas id="fatChart"></canvas>
+    </div>
+
+    <div class="chart-box">
+      <div class="card-title">Скелетные мышцы (кг)</div>
+      <canvas id="muscleChart"></canvas>
     </div>
 
     <div class="chart-box">
@@ -203,30 +270,40 @@ function render() {
 
   if (!window.Chart) return;
 
-  const labels = records.map(r => r.date);
+  const shortLabels = records.map(r => r.date.slice(0, 5));
 
-  charts.push(new window.Chart(document.getElementById('massChart'), {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [
-        { label: 'Вес (кг)', data: records.map(r => r.weight), borderColor: '#1c1c1e', tension: 0.3 },
-        { label: 'Мышцы (кг)', data: records.map(r => r.muscle), borderColor: '#34c759', tension: 0.3 }
-      ]
-    },
-    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
-  }));
+  charts.push(buildSingleMetricChart(
+    'weightChart',
+    shortLabels,
+    records.map(r => r.weight),
+    avgWeight,
+    'Вес',
+    'кг',
+    '#1c1c1e',
+    'rgba(28, 28, 30, 0.06)'
+  ));
 
-  charts.push(new window.Chart(document.getElementById('fatChart'), {
-    type: 'line',
-    data: {
-      labels,
-      datasets: [
-        { label: 'Жир (%)', data: records.map(r => r.fatPct), borderColor: '#ff5500', backgroundColor: 'rgba(255,85,0,0.1)', fill: true, tension: 0.3 }
-      ]
-    },
-    options: { responsive: true, plugins: { legend: { display: false } } }
-  }));
+  charts.push(buildSingleMetricChart(
+    'fatChart',
+    shortLabels,
+    records.map(r => r.fatPct),
+    avgFat,
+    'Жир',
+    '%',
+    '#ff5500',
+    'rgba(255, 85, 0, 0.1)'
+  ));
+
+  charts.push(buildSingleMetricChart(
+    'muscleChart',
+    shortLabels,
+    records.map(r => r.muscle),
+    avgMuscle,
+    'Мышцы',
+    'кг',
+    '#34c759',
+    'rgba(52, 199, 89, 0.08)'
+  ));
 }
 
 render();
