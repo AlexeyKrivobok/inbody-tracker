@@ -1,3 +1,4 @@
+const APP_VERSION = 'v2.1';
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
@@ -117,7 +118,7 @@ function parseSegments(text) {
   if (idx === -1) return null;
 
   const tail = text.slice(idx);
-  const rx = /(?:([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%?|([\d.,]+)\s*%\s*([\d.,]+)\s*кг)/gi;
+  const rx = /(?:([\d.,]+)\s*кг(?:[^\d%]{0,30}?)([\d.,]+)\s*%|([\d.,]+)\s*%(?:[^\dк]{0,30}?)([\d.,]+)\s*кг)/gi;
   const pairs = [];
   let m;
 
@@ -247,24 +248,47 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
   });
 }
 
-function renderSegBlock(title, items, inverse) {
+function renderSegVisual(title, zones, prevZones, inverse, accentColor) {
+  const renderCard = (z, p, extraClass = '') => {
+    const pct = z?.pct ?? 0;
+    const barW = Math.min(100, Math.max(8, Math.round((pct / 130) * 100)));
+    const statusText = pct >= 110 ? 'Выше нормы' : (pct >= 90 ? 'Норма' : 'Ниже нормы');
+    return `
+      <div style="background:#f9f9fb; border-radius:12px; padding:10px; ${extraClass}">
+        <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px; color:#8e8e93;">
+          <span>${z.label}</span>
+          <span>${statusText}</span>
+        </div>
+        <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:4px;">
+          <span style="font-size:17px; font-weight:700; color:#1c1c1e;">${z ? z.kg + ' кг' : '—'}</span>
+          <span style="font-size:12px; font-weight:600;">${formatDelta(z?.kg, p?.kg, 'кг', inverse)}</span>
+        </div>
+        <div style="background:#e5e5ea; height:6px; border-radius:4px; margin-top:6px; overflow:hidden;">
+          <div style="background:${accentColor}; width:${barW}%; height:100%; border-radius:4px;"></div>
+        </div>
+        <div style="font-size:11px; color:#8e8e93; margin-top:3px; text-align:right;">${z ? z.pct + '% от нормы' : ''}</div>
+      </div>
+    `;
+  };
+
   return `
     <div class="chart-box">
       <div class="card-title">${title}</div>
-      <div class="seg-grid">
-        ${items.map(it => `
-          <div class="seg-item ${it.full ? 'full' : ''}">
-            <div class="seg-name">${it.name}</div>
-            <div class="seg-val">${it.curr ? it.curr.kg + ' кг' : '—'} <span style="font-size:12px; font-weight:normal; color:#8e8e93;">(${it.curr ? it.curr.pct + '%' : '-'})</span></div>
-            <div class="seg-sub">${formatDelta(it.curr?.kg, it.prev?.kg, 'кг', inverse)}</div>
-          </div>
-        `).join('')}
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
+        ${renderCard(zones.la, prevZones?.la)}
+        ${renderCard(zones.ra, prevZones?.ra)}
+        ${renderCard(zones.tr, prevZones?.tr, 'grid-column: 1 / -1;')}
+        ${renderCard(zones.ll, prevZones?.ll)}
+        ${renderCard(zones.rl, prevZones?.rl)}
       </div>
     </div>
   `;
 }
 
 function render() {
+  const verEl = document.getElementById('appVer');
+  if (verEl) verEl.textContent = APP_VERSION;
+
   const container = document.getElementById('content');
   charts.forEach(c => c.destroy());
   charts = [];
@@ -286,19 +310,31 @@ function render() {
   if (last.seg) {
     const s = last.seg;
     const p = prev.seg || {};
-    segHTML = renderSegBlock('Сегментарный анализ: Мышцы (пред. замер)', [
-      { name: 'Левая рука', curr: s.mLA, prev: p.mLA },
-      { name: 'Правая рука', curr: s.mRA, prev: p.mRA },
-      { name: 'Торс', curr: s.mTrunk, prev: p.mTrunk, full: true },
-      { name: 'Левая нога', curr: s.mLegsL, prev: p.mLegsL },
-      { name: 'Правая нога', curr: s.mRL, prev: p.mRL }
-    ], false) + renderSegBlock('Сегментарный анализ: Жир (пред. замер)', [
-      { name: 'Левая рука', curr: s.fLA, prev: p.fLA },
-      { name: 'Правая рука', curr: s.fRA, prev: p.fRA },
-      { name: 'Торс', curr: s.fTrunk, prev: p.fTrunk, full: true },
-      { name: 'Левая нога', curr: s.fLL, prev: p.fLL },
-      { name: 'Правая нога', curr: s.fRL, prev: p.fRL }
-    ], true);
+    segHTML = renderSegVisual(
+      'Сегментарный анализ: Мышцы',
+      {
+        la: { label: 'Левая рука', ...s.mLA },
+        ra: { label: 'Правая рука', ...s.mRA },
+        tr: { label: 'Торс', ...s.mTrunk },
+        ll: { label: 'Левая нога', ...s.mLegsL },
+        rl: { label: 'Правая нога', ...s.mRL }
+      },
+      { la: p.mLA, ra: p.mRA, tr: p.mTrunk, ll: p.mLegsL, rl: p.mRL },
+      false,
+      '#34c759'
+    ) + renderSegVisual(
+      'Сегментарный анализ: Жир',
+      {
+        la: { label: 'Левая рука', ...s.fLA },
+        ra: { label: 'Правая рука', ...s.fRA },
+        tr: { label: 'Торс', ...s.fTrunk },
+        ll: { label: 'Левая нога', ...s.fLL },
+        rl: { label: 'Правая нога', ...s.fRL }
+      },
+      { la: p.fLA, ra: p.fRA, tr: p.fTrunk, ll: p.fLL, rl: p.fRL },
+      true,
+      '#ff5500'
+    );
   } else {
     segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.</div>';
   }
@@ -335,6 +371,7 @@ function render() {
         </tbody>
       </table>
     </div>
+    <div style="text-align:center; font-size:11px; color:#aeaeb2; margin-top:16px;">InBody DDX Трекер • ${APP_VERSION}</div>
   `;
 
   if (!window.Chart) return;
