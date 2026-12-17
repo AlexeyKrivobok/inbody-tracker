@@ -1,13 +1,71 @@
-pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cloudflare.com';
-
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
+let libsReady = false;
+
+const PDF_URLS = [
+  'https://unpkg.com',
+  'https://jsdelivr.net'
+];
+const WORKER_URLS = [
+  'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
+  'https://jsdelivr.net'
+];
+const CHART_URLS = [
+  'https://unpkg.com',
+  'https://jsdelivr.net'
+];
+
+function loadScriptWithFallback(urls) {
+  return new Promise((resolve, reject) => {
+    let index = 0;
+    function tryNext() {
+      if (index >= urls.length) return reject(new Error('Не удалось загрузить библиотеку'));
+      const script = document.createElement('script');
+      script.src = urls[index];
+      script.async = true;
+      script.onload = () => resolve(index);
+      script.onerror = () => {
+        script.remove();
+        index++;
+        tryNext();
+      };
+      document.head.appendChild(script);
+    }
+    tryNext();
+  });
+}
+
+async function initLibraries() {
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = 'Подготовка модулей...';
+  try {
+    const pdfIdx = await loadScriptWithFallback(PDF_URLS);
+    await loadScriptWithFallback(CHART_URLS);
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_URLS[pdfIdx];
+      libsReady = true;
+      statusEl.textContent = '';
+      render();
+    }
+  } catch (e) {
+    statusEl.innerHTML = '<span style="color:#ff3b30">Не удалось загрузить модули графиков. Проверь Wi-Fi или VPN.</span>';
+  }
+}
 
 document.getElementById('fileInput').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files);
   if (!files.length) return;
 
+  if (!libsReady || !window.pdfjsLib) {
+    alert('Модуль чтения PDF еще загружается или заблокирован сетью. Попробуй через Wi-Fi.');
+    return;
+  }
+
+  const statusEl = document.getElementById('status');
+  statusEl.textContent = `Обработка файлов: ${files.length}...`;
+
+  let added = 0;
   for (const file of files) {
     try {
       const text = await extractTextFromPDF(file);
@@ -16,6 +74,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
         const idx = records.findIndex(r => r.date === parsed.date);
         if (idx >= 0) records[idx] = parsed;
         else records.push(parsed);
+        added++;
       }
     } catch (err) {
       console.error('Ошибка чтения файла:', file.name, err);
@@ -25,12 +84,13 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
   records.sort((a, b) => a.timestamp - b.timestamp);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
   e.target.value = '';
+  statusEl.textContent = added ? `Загружено отчетов: ${added}` : 'Не удалось распознать формат PDF';
   render();
 });
 
 async function extractTextFromPDF(file) {
   const arrayBuffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
   const page = await pdf.getPage(1);
   const content = await page.getTextContent();
   return content.items.map(item => item.str).join(' ');
@@ -93,7 +153,7 @@ function render() {
   charts = [];
 
   if (!records.length) {
-    container.innerHTML = '<div class="empty">Нажми кнопку выше и выбери PDF-файлы из папки в «Файлах» iPhone.</div>';
+    container.innerHTML = '<div class="empty">Нажми кнопку выше и выбери PDF-файлы из папки в «Файлах» iPhone.<br><br>Данные хранятся только в памяти твоего устройства.</div>';
     return;
   }
 
@@ -160,9 +220,11 @@ function render() {
     </div>
   `;
 
+  if (!window.Chart) return;
+
   const labels = records.map(r => r.date);
 
-  charts.push(new Chart(document.getElementById('massChart'), {
+  charts.push(new window.Chart(document.getElementById('massChart'), {
     type: 'line',
     data: {
       labels,
@@ -174,7 +236,7 @@ function render() {
     options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
   }));
 
-  charts.push(new Chart(document.getElementById('fatChart'), {
+  charts.push(new window.Chart(document.getElementById('fatChart'), {
     type: 'line',
     data: {
       labels,
@@ -187,3 +249,4 @@ function render() {
 }
 
 render();
+initLibraries();
