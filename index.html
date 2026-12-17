@@ -18,11 +18,13 @@
     body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; padding-bottom: 40px; }
     h1 { font-size: 24px; margin: 0 0 16px 0; display: flex; justify-content: space-between; align-items: center; }
     .btn { background: var(--accent); color: #fff; border: none; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; width: 100%; cursor: pointer; display: block; text-align: center; box-sizing: border-box; }
-    .btn-clear { background: none; color: var(--red); font-size: 13px; border: none; padding: 4px 8px; }
+    .btn-clear { background: none; color: var(--red); font-size: 13px; border: none; padding: 4px 8px; cursor: pointer; }
+    .backup-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .btn-sec { background: var(--card); color: var(--text); border: 1px solid #d1d1d6; border-radius: 12px; padding: 12px; font-size: 14px; font-weight: 600; text-align: center; cursor: pointer; box-sizing: border-box; display: block; }
     input[type="file"] { display: none; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
     .card { background: var(--card); border-radius: 14px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
-    .card-title { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+    .card-title { font-size: 13px; color: var(--sub); margin-bottom: 4px; white-space: nowrap; }
     .card-val { font-size: 22px; font-weight: 700; }
     .delta { font-size: 13px; font-weight: 600; margin-top: 4px; }
     .chart-box { background: var(--card); border-radius: 14px; padding: 14px; margin-top: 16px; }
@@ -47,6 +49,14 @@
 
   <div id="content"></div>
 
-  <script src="app.js?v=3" defer></script>
+  <div class="backup-row">
+    <button class="btn-sec" onclick="exportBackup()">Скачать бэкап</button>
+    <label class="btn-sec">
+      Загрузить бэкап
+      <input type="file" id="backupInput" accept=".json,application/json">
+    </label>
+  </div>
+
+  <script src="app.js?v=4" defer></script>
 </body>
 </html>
