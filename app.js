@@ -1,6 +1,21 @@
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = new Array();
+let activePeriod = 'all';
+
+function setPeriod(p) {
+  activePeriod = p;
+  render();
+}
+
+function getFilteredRecords() {
+  if (!records.length || activePeriod === 'all') return records;
+  const lastTs = records[records.length - 1].timestamp;
+  const days = activePeriod === '3m' ? 92 : 183;
+  const cutoff = lastTs - days * 24 * 60 * 60 * 1000;
+  const filtered = records.filter(r => r.timestamp >= cutoff);
+  return filtered.length ? filtered : records;
+}
 
 document.getElementById('fileInput').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files);
@@ -96,6 +111,38 @@ function parseNumber(str) {
   return str ? parseFloat(str.replace(',', '.')) : null;
 }
 
+function extractKgPairs(blockText) {
+  const res = new Array();
+  const rx = /([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%/gi;
+  let match;
+  while ((match = rx.exec(blockText)) !== null) {
+    res.push({ kg: parseNumber(match[1]), pct: parseNumber(match[2]) });
+  }
+  return res;
+}
+
+function parseSegments(text) {
+  const mStart = text.indexOf('Содержание мышц');
+  const fStart = text.indexOf('Содержание Жира');
+  if (mStart === -1 || fStart === -1) return null;
+
+  const mPairs = extractKgPairs(text.slice(mStart, fStart));
+  const fPairs = extractKgPairs(text.slice(fStart));
+  if (mPairs.length < 5 || fPairs.length < 5) return null;
+
+  const isNew = text.slice(mStart, fStart).includes('Левая рука');
+  if (isNew) {
+    return {
+      mLA: mPairs[0], mLegsL: mPairs[1], mTrunk: mPairs[2], mRA: mPairs[3], mRL: mPairs[4],
+      fLA: fPairs[0], fTrunk: fPairs[1], fLL: fPairs[2], fRA: fPairs[3], fRL: fPairs[4]
+    };
+  }
+  return {
+    mLA: mPairs[0], mRA: mPairs[1], mTrunk: mPairs[2], mLegsL: mPairs[3], mRL: mPairs[4],
+    fLA: fPairs[0], fTrunk: fPairs[1], fRA: fPairs[2], fLL: fPairs[3], fRL: fPairs[4]
+  };
+}
+
 function parseDDXReport(rawText) {
   const text = rawText.replace(/\s+/g, ' ');
   const m = text.match(/Дата\s+(\d{2})\.(\d{2})\.(\d{2})/);
@@ -114,18 +161,19 @@ function parseDDXReport(rawText) {
     visceral: grab(/Висцеральный жир\s+(?:Ниже нормы|Норма|Выше нормы)?\s*([\d.,]+)/i),
     water: grab(/Вода\s+([\d.,]+)\s*л/i),
     bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
-    score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i)
+    score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i),
+    seg: parseSegments(text)
   };
 }
 
-function calcAvg(key, dec = 1) {
-  const vals = records.map(r => r[key]).filter(v => v !== null && !isNaN(v));
+function calcAvg(list, key, dec = 1) {
+  const vals = list.map(r => r[key]).filter(v => v !== null && !isNaN(v));
   if (!vals.length) return null;
   return +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(dec);
 }
 
 function formatDelta(curr, prev, unit = '', inverse = false) {
-  if (curr === null || prev === null) return '<span style="color:#8e8e93">—</span>';
+  if (curr === null || curr === undefined || prev === null || prev === undefined) return '<span style="color:#8e8e93">—</span>';
   const diff = +(curr - prev).toFixed(2);
   if (diff === 0) return '<span style="color:#1c1c1e">без изм.</span>';
   const color = (inverse ? diff < 0 : diff > 0) ? '#34c759' : '#ff3b30';
@@ -196,6 +244,23 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
   });
 }
 
+function renderSegBlock(title, items, inverse) {
+  return `
+    <div class="chart-box">
+      <div class="card-title">${title}</div>
+      <div class="seg-grid">
+        ${items.map(it => `
+          <div class="seg-item ${it.full ? 'full' : ''}">
+            <div class="seg-name">${it.name}</div>
+            <div class="seg-val">${it.curr ? it.curr.kg + ' кг' : '—'} <span style="font-size:12px; font-weight:normal; color:#8e8e93;">(${it.curr ? it.curr.pct + '%' : '-'})</span></div>
+            <div class="seg-sub">${formatDelta(it.curr?.kg, it.prev?.kg, 'кг', inverse)}</div>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
 function render() {
   const container = document.getElementById('content');
   charts.forEach(c => c.destroy());
@@ -206,15 +271,44 @@ function render() {
     return;
   }
 
-  const last = records[records.length - 1];
-  const prev = records.length > 1 ? records[records.length - 2] : last;
-  const first = records[0];
-  const avgW = calcAvg('weight'), avgM = calcAvg('muscle'), avgF = calcAvg('fatPct'), avgV = calcAvg('visceral');
-  const rev = records.slice().reverse();
+  const viewRecords = getFilteredRecords();
+  const last = viewRecords[viewRecords.length - 1];
+  const prev = viewRecords.length > 1 ? viewRecords[viewRecords.length - 2] : last;
+  const first = viewRecords[0];
+  const avgW = calcAvg(viewRecords, 'weight'), avgM = calcAvg(viewRecords, 'muscle');
+  const avgF = calcAvg(viewRecords, 'fatPct'), avgV = calcAvg(viewRecords, 'visceral');
+  const rev = viewRecords.slice().reverse();
+
+  let segHTML = '';
+  if (last.seg) {
+    const s = last.seg;
+    const p = prev.seg || {};
+    segHTML = renderSegBlock('Сегментарный анализ: Мышцы (пред. замер)', new Array(
+      { name: 'Левая рука', curr: s.mLA, prev: p.mLA },
+      { name: 'Правая рука', curr: s.mRA, prev: p.mRA },
+      { name: 'Торс', curr: s.mTrunk, prev: p.mTrunk, full: true },
+      { name: 'Левая нога', curr: s.mLegsL, prev: p.mLegsL },
+      { name: 'Правая нога', curr: s.mRL, prev: p.mRL }
+    ), false) + renderSegBlock('Сегментарный анализ: Жир (пред. замер)', new Array(
+      { name: 'Левая рука', curr: s.fLA, prev: p.fLA },
+      { name: 'Правая рука', curr: s.fRA, prev: p.fRA },
+      { name: 'Торс', curr: s.fTrunk, prev: p.fTrunk, full: true },
+      { name: 'Левая нога', curr: s.fLL, prev: p.fLL },
+      { name: 'Правая нога', curr: s.fRL, prev: p.fRL }
+    ), true);
+  } else {
+    segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.</div>';
+  }
 
   container.innerHTML = `
+    <div class="period-bar">
+      <button class="period-btn ${activePeriod === '3m' ? 'active' : ''}" onclick="setPeriod('3m')">3 месяца</button>
+      <button class="period-btn ${activePeriod === '6m' ? 'active' : ''}" onclick="setPeriod('6m')">Полгода</button>
+      <button class="period-btn ${activePeriod === 'all' ? 'active' : ''}" onclick="setPeriod('all')">Всё время</button>
+    </div>
+
     <div style="font-size:13px; color:#8e8e93; margin-top:12px;">
-      Замеров: <b>${records.length}</b> (${first.date} – ${last.date}) • <span style="font-size:12px;">пред. / сред.</span>
+      Замеров: <b>${viewRecords.length}</b> (${first.date} – ${last.date}) • <span style="font-size:12px;">пред. / сред.</span>
     </div>
     <div class="grid">
       <div class="card"><div class="card-title">Вес</div><div class="card-val">${last.weight} кг</div><div class="delta">${formatDelta(last.weight, prev.weight, 'кг', true)} <span style="color:#8e8e93">/ ср. ${avgW ?? '—'}</span></div></div>
@@ -225,6 +319,7 @@ function render() {
     <div class="chart-box"><div class="card-title">Динамика веса (кг)</div><canvas id="weightChart"></canvas></div>
     <div class="chart-box"><div class="card-title">Процент жира (%)</div><canvas id="fatChart"></canvas></div>
     <div class="chart-box"><div class="card-title">Скелетные мышцы (кг)</div><canvas id="muscleChart"></canvas></div>
+    ${segHTML}
     <div class="chart-box">
       <div class="card-title">История замеров</div>
       <table>
@@ -240,10 +335,10 @@ function render() {
   `;
 
   if (!window.Chart) return;
-  const labels = records.map(r => r.date.slice(0, 5));
-  charts.push(buildSingleMetricChart('weightChart', labels, records.map(r => r.weight), avgW, 'Вес', 'кг', '#1c1c1e', 'rgba(28,28,30,0.06)'));
-  charts.push(buildSingleMetricChart('fatChart', labels, records.map(r => r.fatPct), avgF, 'Жир', '%', '#ff5500', 'rgba(255,85,0,0.1)'));
-  charts.push(buildSingleMetricChart('muscleChart', labels, records.map(r => r.muscle), avgM, 'Мышцы', 'кг', '#34c759', 'rgba(52,199,89,0.08)'));
+  const labels = viewRecords.map(r => r.date.slice(0, 5));
+  charts.push(buildSingleMetricChart('weightChart', labels, viewRecords.map(r => r.weight), avgW, 'Вес', 'кг', '#1c1c1e', 'rgba(28,28,30,0.06)'));
+  charts.push(buildSingleMetricChart('fatChart', labels, viewRecords.map(r => r.fatPct), avgF, 'Жир', '%', '#ff5500', 'rgba(255,85,0,0.1)'));
+  charts.push(buildSingleMetricChart('muscleChart', labels, viewRecords.map(r => r.muscle), avgM, 'Мышцы', 'кг', '#34c759', 'rgba(52,199,89,0.08)'));
 }
 
 render();
