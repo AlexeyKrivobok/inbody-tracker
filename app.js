@@ -119,8 +119,8 @@ function clearData() {
 }
 
 function buildSingleMetricChart(canvasId, labels, dataPoints, avgValue, labelName, unit, lineColor, fillColor) {
-  const avgLine = avgValue !== null ? labels.map(() => avgValue) : [];
-  const datasets = [
+  const avgLine = avgValue !== null ? labels.map(() => avgValue) : new Array();
+  const datasets = new Array(
     {
       label: `${labelName} (${unit})`,
       data: dataPoints,
@@ -133,7 +133,7 @@ function buildSingleMetricChart(canvasId, labels, dataPoints, avgValue, labelNam
       fill: true,
       tension: 0.25
     }
-  ];
+  );
 
   if (avgValue !== null) {
     datasets.push({
@@ -141,7 +141,7 @@ function buildSingleMetricChart(canvasId, labels, dataPoints, avgValue, labelNam
       data: avgLine,
       borderColor: '#8e8e93',
       borderWidth: 1.5,
-      borderDash:,
+      borderDash: new Array(5, 5),
       pointRadius: 0,
       pointHoverRadius: 0,
       fill: false
@@ -183,7 +183,7 @@ function buildSingleMetricChart(canvasId, labels, dataPoints, avgValue, labelNam
 function render() {
   const container = document.getElementById('content');
   charts.forEach(c => c.destroy());
-  charts = [];
+  charts = new Array();
 
   if (!records.length) {
     container.innerHTML = '<div class="empty">Нажми кнопку выше и выбери PDF-файлы из папки в «Файлах» iPhone.<br><br>Данные хранятся только в памяти твоего устройства.</div>';
@@ -199,7 +199,7 @@ function render() {
   const avgFat = calcAvg('fatPct', 1);
   const avgVisceral = calcAvg('visceral', 1);
 
-  const reversedRecords = [...records].reverse();
+  const reversedRecords = records.slice().reverse();
 
   container.innerHTML = `
     <div style="font-size:13px; color:#8e8e93; margin-top:12px;">
