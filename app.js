@@ -1,68 +1,18 @@
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
-let libsReady = false;
-
-const PDF_URLS = [
-  'https://unpkg.com',
-  'https://jsdelivr.net'
-];
-const WORKER_URLS = [
-  'https://unpkg.com/pdfjs-dist@3.11.174/build/pdf.worker.min.js',
-  'https://jsdelivr.net'
-];
-const CHART_URLS = [
-  'https://unpkg.com',
-  'https://jsdelivr.net'
-];
-
-function loadScriptWithFallback(urls) {
-  return new Promise((resolve, reject) => {
-    let index = 0;
-    function tryNext() {
-      if (index >= urls.length) return reject(new Error('Не удалось загрузить библиотеку'));
-      const script = document.createElement('script');
-      script.src = urls[index];
-      script.async = true;
-      script.onload = () => resolve(index);
-      script.onerror = () => {
-        script.remove();
-        index++;
-        tryNext();
-      };
-      document.head.appendChild(script);
-    }
-    tryNext();
-  });
-}
-
-async function initLibraries() {
-  const statusEl = document.getElementById('status');
-  statusEl.textContent = 'Подготовка модулей...';
-  try {
-    const pdfIdx = await loadScriptWithFallback(PDF_URLS);
-    await loadScriptWithFallback(CHART_URLS);
-    if (window.pdfjsLib) {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_URLS[pdfIdx];
-      libsReady = true;
-      statusEl.textContent = '';
-      render();
-    }
-  } catch (e) {
-    statusEl.innerHTML = '<span style="color:#ff3b30">Не удалось загрузить модули графиков. Проверь Wi-Fi или VPN.</span>';
-  }
-}
 
 document.getElementById('fileInput').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files);
   if (!files.length) return;
 
-  if (!libsReady || !window.pdfjsLib) {
-    alert('Модуль чтения PDF еще загружается или заблокирован сетью. Попробуй через Wi-Fi.');
+  const statusEl = document.getElementById('status');
+
+  if (!window.pdfjsLib) {
+    statusEl.innerHTML = '<span style="color:#ff3b30">Ошибка: файл pdf.min.mjs не найден в репозитории.</span>';
     return;
   }
 
-  const statusEl = document.getElementById('status');
   statusEl.textContent = `Обработка файлов: ${files.length}...`;
 
   let added = 0;
@@ -249,4 +199,3 @@ function render() {
 }
 
 render();
-initLibraries();
