@@ -1,6 +1,6 @@
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-let charts = new Array();
+let charts = [];
 let activePeriod = 'all';
 
 function setPeriod(p) {
@@ -10,7 +10,7 @@ function setPeriod(p) {
 
 function getFilteredRecords() {
   if (!records.length || activePeriod === 'all') return records;
-  const lastTs = records.at(-1).timestamp;
+  const lastTs = records[records.length - 1].timestamp;
   const days = activePeriod === '3m' ? 92 : 183;
   const cutoff = lastTs - days * 24 * 60 * 60 * 1000;
   const filtered = records.filter(r => r.timestamp >= cutoff);
@@ -36,7 +36,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
       const parsed = parseDDXReport(text);
       if (parsed && parsed.date) {
         const idx = records.findIndex(r => r.date === parsed.date);
-        if (idx >= 0) records.splice(idx, 1, parsed);
+        if (idx >= 0) records[idx] = parsed;
         else records.push(parsed);
         added++;
       }
@@ -53,7 +53,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
 });
 
 document.getElementById('backupInput').addEventListener('change', async (e) => {
-  const file = e.target.files.item(0);
+  const file = e.target.files[0];
   if (!file) return;
   const statusEl = document.getElementById('status');
 
@@ -65,7 +65,7 @@ document.getElementById('backupInput').addEventListener('change', async (e) => {
     for (const item of imported) {
       if (item && item.date && item.timestamp) {
         const idx = records.findIndex(r => r.date === item.date);
-        if (idx >= 0) { records.splice(idx, 1, item); updated++; }
+        if (idx >= 0) { records[idx] = item; updated++; }
         else { records.push(item); added++; }
       }
     }
@@ -89,7 +89,7 @@ function exportBackup() {
 
   const d = new Date();
   const name = `inbody-backup-${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getFullYear()).slice(-2)}.json`;
-  const url = URL.createObjectURL(new Blob(new Array(JSON.stringify(records, null, 2)), { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -99,6 +99,7 @@ function exportBackup() {
   URL.revokeObjectURL(url);
   statusEl.textContent = `Сохранен: ${name}`;
 }
+
 async function extractTextFromPDF(file) {
   const buf = await file.arrayBuffer();
   const pdf = await window.pdfjsLib.getDocument({ data: buf }).promise;
@@ -113,19 +114,19 @@ function parseNumber(str) {
 
 function parsePair(str) {
   const m1 = str.match(/([\d.,]+)\s*кг[\s\S]{0,25}?\(?([\d.,]+)\s*%/i);
-  if (m1) return { kg: parseNumber(m1.at(1)), pct: parseNumber(m1.at(2)) };
+  if (m1) return { kg: parseNumber(m1[1]), pct: parseNumber(m1[2]) };
   const m2 = str.match(/\(?([\d.,]+)\s*%\)?[\s\S]{0,25}?([\d.,]+)\s*кг/i);
-  if (m2) return { kg: parseNumber(m2.at(2)), pct: parseNumber(m2.at(1)) };
+  if (m2) return { kg: parseNumber(m2[2]), pct: parseNumber(m2[1]) };
   return null;
 }
 
 function extractAllPairs(blockText) {
-  const res = new Array();
+  const res = [];
   const rx = /(?:([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%|\(?([\d.,]+)\s*%\)?\s*([\d.,]+)\s*кг)/gi;
   let match;
   while ((match = rx.exec(blockText)) !== null) {
-    if (match.at(1)) res.push({ kg: parseNumber(match.at(1)), pct: parseNumber(match.at(2)) });
-    else res.push({ kg: parseNumber(match.at(4)), pct: parseNumber(match.at(3)) });
+    if (match[1]) res.push({ kg: parseNumber(match[1]), pct: parseNumber(match[2]) });
+    else res.push({ kg: parseNumber(match[4]), pct: parseNumber(match[3]) });
   }
   return res;
 }
@@ -166,8 +167,8 @@ function parseSegments(text) {
   if (mPairs.length < 5 || fPairs.length < 5) return null;
 
   return {
-    mLA: mPairs.at(0), mRA: mPairs.at(1), mTrunk: mPairs.at(2), mLegsL: mPairs.at(3), mRL: mPairs.at(4),
-    fLA: fPairs.at(0), fTrunk: fPairs.at(1), fRA: fPairs.at(2), fLL: fPairs.at(3), fRL: fPairs.at(4)
+    mLA: mPairs[0], mRA: mPairs[1], mTrunk: mPairs[2], mLegsL: mPairs[3], mRL: mPairs[4],
+    fLA: fPairs[0], fTrunk: fPairs[1], fRA: fPairs[2], fLL: fPairs[3], fRL: fPairs[4]
   };
 }
 
@@ -176,9 +177,9 @@ function parseDDXReport(rawText) {
   const m = text.match(/Дата\s+(\d{2})\.(\d{2})\.(\d{2})/);
   if (!m) return null;
 
-  const dateStr = `${m.at(1)}.${m.at(2)}.${m.at(3)}`;
-  const timestamp = new Date(2000 + parseInt(m.at(3)), parseInt(m.at(2)) - 1, parseInt(m.at(1))).getTime();
-  const grab = (rx) => { const res = text.match(rx); return res ? parseNumber(res.at(1)) : null; };
+  const dateStr = `${m[1]}.${m[2]}.${m[3]}`;
+  const timestamp = new Date(2000 + parseInt(m[3]), parseInt(m[2]) - 1, parseInt(m[1])).getTime();
+  const grab = (rx) => { const res = text.match(rx); return res ? parseNumber(res[1]) : null; };
 
   return {
     date: dateStr,
@@ -221,14 +222,15 @@ function colorCell(curr, prev, suffix = '', inverse = false, bold = false) {
 
 function clearData() {
   if (confirm('Удалить все загруженные замеры?')) {
-    records = new Array();
+    records = [];
     localStorage.removeItem(STORAGE_KEY);
     document.getElementById('status').textContent = '';
     render();
   }
 }
+
 function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) {
-  const datasets = new Array({
+  const datasets = [{
     label: `${name} (${unit})`,
     data,
     borderColor: color,
@@ -239,7 +241,7 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
     pointBackgroundColor: color,
     fill: true,
     tension: 0.25
-  });
+  }];
 
   if (avg !== null) {
     datasets.push({
@@ -247,7 +249,7 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
       data: labels.map(() => avg),
       borderColor: '#8e8e93',
       borderWidth: 1.5,
-      borderDash: new Array(5, 5),
+      borderDash: [5, 5],
       pointRadius: 0,
       pointHoverRadius: 0,
       fill: false
@@ -262,7 +264,7 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { position: 'bottom', labels: { boxWidth: 14, font: { size: 12 } } },
-        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label.split(':').at(0)}: ${ctx.parsed.y} ${unit}` } }
+        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label.split(':')[0]}: ${ctx.parsed.y} ${unit}` } }
       },
       scales: {
         x: { grid: { display: false }, ticks: { maxRotation: 45, font: { size: 11 } } },
@@ -292,7 +294,7 @@ function renderSegBlock(title, items, inverse) {
 function render() {
   const container = document.getElementById('content');
   charts.forEach(c => c.destroy());
-  charts = new Array();
+  charts = [];
 
   if (!records.length) {
     container.innerHTML = '<div class="empty">Нажми кнопку выше и выбери PDF-файлы из папки в «Файлах» iPhone.<br><br>Данные хранятся только в памяти твоего устройства.</div>';
@@ -300,9 +302,9 @@ function render() {
   }
 
   const viewRecords = getFilteredRecords();
-  const last = viewRecords.at(-1);
-  const prev = viewRecords.length > 1 ? viewRecords.at(-2) : last;
-  const first = viewRecords.at(0);
+  const last = viewRecords[viewRecords.length - 1];
+  const prev = viewRecords.length > 1 ? viewRecords[viewRecords.length - 2] : last;
+  const first = viewRecords[0];
   const avgW = calcAvg(viewRecords, 'weight'), avgM = calcAvg(viewRecords, 'muscle');
   const avgF = calcAvg(viewRecords, 'fatPct'), avgV = calcAvg(viewRecords, 'visceral');
   const rev = viewRecords.slice().reverse();
@@ -311,19 +313,19 @@ function render() {
   if (last.seg) {
     const s = last.seg;
     const p = prev.seg || {};
-    segHTML = renderSegBlock('Сегментарный анализ: Мышцы (пред. замер)', new Array(
+    segHTML = renderSegBlock('Сегментарный анализ: Мышцы (пред. замер)', [
       { name: 'Левая рука', curr: s.mLA, prev: p.mLA },
       { name: 'Правая рука', curr: s.mRA, prev: p.mRA },
       { name: 'Торс', curr: s.mTrunk, prev: p.mTrunk, full: true },
       { name: 'Левая нога', curr: s.mLegsL, prev: p.mLegsL },
       { name: 'Правая нога', curr: s.mRL, prev: p.mRL }
-    ), false) + renderSegBlock('Сегментарный анализ: Жир (пред. замер)', new Array(
+    ], false) + renderSegBlock('Сегментарный анализ: Жир (пред. замер)', [
       { name: 'Левая рука', curr: s.fLA, prev: p.fLA },
       { name: 'Правая рука', curr: s.fRA, prev: p.fRA },
       { name: 'Торс', curr: s.fTrunk, prev: p.fTrunk, full: true },
       { name: 'Левая нога', curr: s.fLL, prev: p.fLL },
       { name: 'Правая нога', curr: s.fRL, prev: p.fRL }
-    ), true);
+    ], true);
   } else {
     segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.</div>';
   }
@@ -354,7 +356,7 @@ function render() {
         <thead><tr><th>Дата</th><th>Вес</th><th>Мышцы</th><th>Жир</th><th>Вода</th></tr></thead>
         <tbody>
           ${rev.map((r, i) => {
-            const p = rev.at(i + 1) || null;
+            const p = rev[i + 1] || null;
             return `<tr><td>${r.date}</td><td>${colorCell(r.weight, p?.weight, '', true, true)}</td><td>${colorCell(r.muscle, p?.muscle, '', false, false)}</td><td>${colorCell(r.fatPct, p?.fatPct, '%', true, false)}</td><td>${colorCell(r.water, p?.water, 'л', false, false)}</td></tr>`;
           }).join('')}
         </tbody>
