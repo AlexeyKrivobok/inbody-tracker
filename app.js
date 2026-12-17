@@ -13,7 +13,6 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
       const text = await extractTextFromPDF(file);
       const parsed = parseDDXReport(text);
       if (parsed && parsed.date) {
-        // Обновляем запись, если за эту дату уже есть, или добавляем новую
         const idx = records.findIndex(r => r.date === parsed.date);
         if (idx >= 0) records[idx] = parsed;
         else records.push(parsed);
@@ -23,7 +22,6 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
     }
   }
 
-  // Сортировка по дате от старых к новым
   records.sort((a, b) => a.timestamp - b.timestamp);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
   e.target.value = '';
@@ -76,7 +74,6 @@ function formatDelta(curr, prev, unit = '', inverse = false) {
   const diff = +(curr - prev).toFixed(2);
   if (diff === 0) return '<span style="color:#8e8e93">без изменений</span>';
   const sign = diff > 0 ? '+' : '';
-  // inverse = true для жира (снижение хорошо - зеленый)
   const isGood = inverse ? diff < 0 : diff > 0;
   const color = isGood ? '#34c759' : '#ff3b30';
   return `<span style="color:${color}">${sign}${diff} ${unit}</span>`;
