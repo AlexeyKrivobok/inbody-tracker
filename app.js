@@ -1,4 +1,4 @@
-const APP_VERSION = 'v2.1';
+const APP_VERSION = 'v2.2';
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
@@ -114,10 +114,11 @@ function parseNumber(str) {
 }
 
 function parseSegments(text) {
-  const idx = text.search(/Содержание\s+Жира/i);
+  let idx = text.search(/Содержание\s+Жира/i);
+  if (idx === -1) idx = text.search(/Содержание\s+мышц/i);
   if (idx === -1) return null;
 
-  const tail = text.slice(idx);
+  let tail = text.slice(idx).replace(/^Содержание\s+мышц\s+[\d.,]+\s*кг/i, '').replace(/Содержание\s+Жира\s+[\d.,]+\s*кг/i, '');
   const rx = /(?:([\d.,]+)\s*кг(?:[^\d%]{0,30}?)([\d.,]+)\s*%|([\d.,]+)\s*%(?:[^\dк]{0,30}?)([\d.,]+)\s*кг)/gi;
   const pairs = [];
   let m;
