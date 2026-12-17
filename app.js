@@ -79,14 +79,35 @@ function parseDDXReport(rawText) {
   };
 }
 
+function calcAvg(key, decimals = 1) {
+  const vals = records.map(r => r[key]).filter(v => v !== null && !isNaN(v));
+  if (!vals.length) return '—';
+  const sum = vals.reduce((acc, v) => acc + v, 0);
+  return +(sum / vals.length).toFixed(decimals);
+}
+
 function formatDelta(curr, prev, unit = '', inverse = false) {
   if (curr === null || prev === null) return '<span style="color:#8e8e93">—</span>';
   const diff = +(curr - prev).toFixed(2);
-  if (diff === 0) return '<span style="color:#8e8e93">без изменений</span>';
+  if (diff === 0) return '<span style="color:#1c1c1e">без изм.</span>';
   const sign = diff > 0 ? '+' : '';
   const isGood = inverse ? diff < 0 : diff > 0;
   const color = isGood ? '#34c759' : '#ff3b30';
   return `<span style="color:${color}">${sign}${diff} ${unit}</span>`;
+}
+
+function colorCell(curr, prev, suffix = '', inverse = false, bold = false) {
+  if (curr === null || curr === undefined) return '<span style="color:#8e8e93">-</span>';
+  let color = '#1c1c1e';
+  if (prev !== null && prev !== undefined) {
+    const diff = +(curr - prev).toFixed(2);
+    if (diff !== 0) {
+      const isGood = inverse ? diff < 0 : diff > 0;
+      color = isGood ? '#34c759' : '#ff3b30';
+    }
+  }
+  const content = bold ? `<b>${curr}${suffix}</b>` : `${curr}${suffix}`;
+  return `<span style="color:${color}; font-weight:${color !== '#1c1c1e' ? '600' : 'normal'}">${content}</span>`;
 }
 
 function clearData() {
@@ -111,6 +132,13 @@ function render() {
   const prev = records.length > 1 ? records[records.length - 2] : last;
   const first = records[0];
 
+  const avgWeight = calcAvg('weight', 1);
+  const avgMuscle = calcAvg('muscle', 1);
+  const avgFat = calcAvg('fatPct', 1);
+  const avgVisceral = calcAvg('visceral', 1);
+
+  const reversedRecords = [...records].reverse();
+
   container.innerHTML = `
     <div style="font-size:13px; color:#8e8e93; margin-top:12px;">
       Замеров: <b>${records.length}</b> (с ${first.date} по ${last.date})
@@ -118,24 +146,24 @@ function render() {
 
     <div class="grid">
       <div class="card">
-        <div class="card-title">Вес (пред. / всего)</div>
+        <div class="card-title">Вес (пред. / сред.)</div>
         <div class="card-val">${last.weight} кг</div>
-        <div class="delta">${formatDelta(last.weight, prev.weight, 'кг')} / ${formatDelta(last.weight, first.weight, 'кг')}</div>
+        <div class="delta">${formatDelta(last.weight, prev.weight, 'кг')} <span style="color:#8e8e93">/ ср. ${avgWeight} кг</span></div>
       </div>
       <div class="card">
-        <div class="card-title">Мышцы</div>
+        <div class="card-title">Мышцы (пред. / сред.)</div>
         <div class="card-val">${last.muscle} кг</div>
-        <div class="delta">${formatDelta(last.muscle, prev.muscle, 'кг')} / ${formatDelta(last.muscle, first.muscle, 'кг')}</div>
+        <div class="delta">${formatDelta(last.muscle, prev.muscle, 'кг')} <span style="color:#8e8e93">/ ср. ${avgMuscle} кг</span></div>
       </div>
       <div class="card">
-        <div class="card-title">Жир</div>
+        <div class="card-title">Жир (пред. / сред.)</div>
         <div class="card-val">${last.fatPct} %</div>
-        <div class="delta">${formatDelta(last.fatPct, prev.fatPct, '%', true)} / ${formatDelta(last.fatPct, first.fatPct, '%', true)}</div>
+        <div class="delta">${formatDelta(last.fatPct, prev.fatPct, '%', true)} <span style="color:#8e8e93">/ ср. ${avgFat}%</span></div>
       </div>
       <div class="card">
-        <div class="card-title">Висцеральный жир</div>
+        <div class="card-title">Висц. жир (пред. / сред.)</div>
         <div class="card-val">${last.visceral ?? '—'}</div>
-        <div class="delta">${formatDelta(last.visceral, prev.visceral, '', true)} / ${formatDelta(last.visceral, first.visceral, '', true)}</div>
+        <div class="delta">${formatDelta(last.visceral, prev.visceral, '', true)} <span style="color:#8e8e93">/ ср. ${avgVisceral}</span></div>
       </div>
     </div>
 
@@ -156,15 +184,18 @@ function render() {
           <tr><th>Дата</th><th>Вес</th><th>Мышцы</th><th>Жир</th><th>Вода</th></tr>
         </thead>
         <tbody>
-          ${[...records].reverse().map(r => `
-            <tr>
-              <td>${r.date}</td>
-              <td><b>${r.weight}</b></td>
-              <td>${r.muscle}</td>
-              <td>${r.fatPct}%</td>
-              <td>${r.water ?? '-'}л</td>
-            </tr>
-          `).join('')}
+          ${reversedRecords.map((r, i) => {
+            const prevRec = reversedRecords[i + 1] || null;
+            return `
+              <tr>
+                <td>${r.date}</td>
+                <td>${colorCell(r.weight, prevRec?.weight, '', false, true)}</td>
+                <td>${colorCell(r.muscle, prevRec?.muscle, '', false, false)}</td>
+                <td>${colorCell(r.fatPct, prevRec?.fatPct, '%', true, false)}</td>
+                <td>${colorCell(r.water, prevRec?.water, 'л', false, false)}</td>
+              </tr>
+            `;
+          }).join('')}
         </tbody>
       </table>
     </div>
