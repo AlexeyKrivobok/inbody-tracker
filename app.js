@@ -112,63 +112,36 @@ function parseNumber(str) {
   return str ? parseFloat(str.replace(',', '.')) : null;
 }
 
-function parsePair(str) {
-  const m1 = str.match(/([\d.,]+)\s*кг[\s\S]{0,35}?\(?([\d.,]+)\s*%/i);
-  if (m1) return { kg: parseNumber(m1[1]), pct: parseNumber(m1[2]) };
-  const m2 = str.match(/\(?([\d.,]+)\s*%\)?[\s\S]{0,35}?([\d.,]+)\s*кг/i);
-  if (m2) return { kg: parseNumber(m2[2]), pct: parseNumber(m2[1]) };
-  return null;
-}
-
-function extractAllPairs(blockText) {
-  const res = [];
-  const rx = /(?:([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%|\(?([\d.,]+)\s*%\)?\s*([\d.,]+)\s*кг)/gi;
-  let match;
-  while ((match = rx.exec(blockText)) !== null) {
-    if (match[1]) res.push({ kg: parseNumber(match[1]), pct: parseNumber(match[2]) });
-    else res.push({ kg: parseNumber(match[4]), pct: parseNumber(match[3]) });
-  }
-  return res;
-}
-
-function grabSegByLabel(block, label, lookBehind) {
-  const idx = block.indexOf(label);
-  if (idx === -1) return null;
-  const slice = lookBehind ? block.slice(Math.max(0, idx - 55), idx + label.length + 25) : block.slice(idx, idx + label.length + 55);
-  return parsePair(slice);
-}
-
 function parseSegments(text) {
-  const mStart = text.search(/Содержание\s+мышц/i);
-  const fStart = text.search(/Содержание\s+жира/i);
-  if (mStart === -1 || fStart === -1) return null;
+  const idx = text.search(/Содержание\s+Жира/i);
+  if (idx === -1) return null;
 
-  const mBlock = text.slice(mStart, fStart);
-  const fBlock = text.slice(fStart);
+  const tail = text.slice(idx);
+  const rx = /(?:([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%?|([\d.,]+)\s*%\s*([\d.,]+)\s*кг)/gi;
+  const pairs = [];
+  let m;
 
-  if (mBlock.includes('Левая рука')) {
-    const seg = {
-      mLA: grabSegByLabel(mBlock, 'Левая рука', false),
-      mRA: grabSegByLabel(mBlock, 'Правая рука', false),
-      mTrunk: grabSegByLabel(mBlock, 'Торс', false),
-      mLegsL: grabSegByLabel(mBlock, 'Левая нога', true),
-      mRL: grabSegByLabel(mBlock, 'Правая нога', true),
-      fLA: grabSegByLabel(fBlock, 'Левая рука', false),
-      fRA: grabSegByLabel(fBlock, 'Правая рука', false),
-      fTrunk: grabSegByLabel(fBlock, 'Торс', false),
-      fLL: grabSegByLabel(fBlock, 'Левая нога', true),
-      fRL: grabSegByLabel(fBlock, 'Правая нога', true)
-    };
-    if (seg.mLA && seg.mTrunk && seg.fLA) return seg;
+  while ((m = rx.exec(tail)) !== null) {
+    if (m[1]) {
+      pairs.push({ kg: parseNumber(m[1]), pct: parseNumber(m[2]) });
+    } else {
+      pairs.push({ kg: parseNumber(m[4]), pct: parseNumber(m[3]) });
+    }
   }
 
-  const mPairs = extractAllPairs(mBlock);
-  const fPairs = extractAllPairs(fBlock);
-  if (mPairs.length < 5 || fPairs.length < 5) return null;
+  if (pairs.length < 10) return null;
 
   return {
-    mLA: mPairs[0], mRA: mPairs[1], mTrunk: mPairs[2], mLegsL: mPairs[3], mRL: mPairs[4],
-    fLA: fPairs[0], fTrunk: fPairs[1], fRA: fPairs[2], fLL: fPairs[3], fRL: fPairs[4]
+    mLA: pairs[0],
+    mRA: pairs[1],
+    mTrunk: pairs[2],
+    mLegsL: pairs[3],
+    mRL: pairs[4],
+    fLA: pairs[5],
+    fRA: pairs[6],
+    fTrunk: pairs[7],
+    fLL: pairs[8],
+    fRL: pairs[9]
   };
 }
 
@@ -180,13 +153,6 @@ function parseDDXReport(rawText) {
   const dateStr = `${m[1]}.${m[2]}.${m[3]}`;
   const timestamp = new Date(2000 + parseInt(m[3]), parseInt(m[2]) - 1, parseInt(m[1])).getTime();
   const grab = (rx) => { const res = text.match(rx); return res ? parseNumber(res[1]) : null; };
-  const seg = parseSegments(text);
-
-  let debugTail = '';
-  if (!seg) {
-    const idx = text.search(/Содержание/i);
-    debugTail = idx >= 0 ? text.slice(idx, idx + 450) : text.slice(-450);
-  }
 
   return {
     date: dateStr,
@@ -198,8 +164,7 @@ function parseDDXReport(rawText) {
     water: grab(/Вода\s+([\d.,]+)\s*л/i),
     bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
     score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i),
-    seg,
-    debugTail
+    seg: parseSegments(text)
   };
 }
 
@@ -335,8 +300,7 @@ function render() {
       { name: 'Правая нога', curr: s.fRL, prev: p.fRL }
     ], true);
   } else {
-    const dbg = last.debugTail ? `<div style="margin-top:8px; font-size:11px; color:#555; word-break:break-all; background:#f2f2f7; padding:8px; border-radius:8px;"><b>Текст из PDF:</b> ${last.debugTail}</div>` : '';
-    segHTML = `<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.${dbg}</div>`;
+    segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.</div>';
   }
 
   container.innerHTML = `
