@@ -148,12 +148,12 @@ function render() {
       <div class="card">
         <div class="card-title">Вес (пред. / сред.)</div>
         <div class="card-val">${last.weight} кг</div>
-        <div class="delta">${formatDelta(last.weight, prev.weight, 'кг')} <span style="color:#8e8e93">/ ср. ${avgWeight} кг</span></div>
+        <div class="delta">${formatDelta(last.weight, prev.weight, 'кг', true)} <span style="color:#8e8e93">/ ср. ${avgWeight} кг</span></div>
       </div>
       <div class="card">
         <div class="card-title">Мышцы (пред. / сред.)</div>
         <div class="card-val">${last.muscle} кг</div>
-        <div class="delta">${formatDelta(last.muscle, prev.muscle, 'кг')} <span style="color:#8e8e93">/ ср. ${avgMuscle} кг</span></div>
+        <div class="delta">${formatDelta(last.muscle, prev.muscle, 'кг', false)} <span style="color:#8e8e93">/ ср. ${avgMuscle} кг</span></div>
       </div>
       <div class="card">
         <div class="card-title">Жир (пред. / сред.)</div>
@@ -189,7 +189,7 @@ function render() {
             return `
               <tr>
                 <td>${r.date}</td>
-                <td>${colorCell(r.weight, prevRec?.weight, '', false, true)}</td>
+                <td>${colorCell(r.weight, prevRec?.weight, '', true, true)}</td>
                 <td>${colorCell(r.muscle, prevRec?.muscle, '', false, false)}</td>
                 <td>${colorCell(r.fatPct, prevRec?.fatPct, '%', true, false)}</td>
                 <td>${colorCell(r.water, prevRec?.water, 'л', false, false)}</td>
