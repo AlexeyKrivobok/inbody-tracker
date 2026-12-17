@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>InBody DDX Трекер</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cloudflare.com"></script>
+  <script src="https://jsdelivr.net"></script>
+  <style>
+    :root { --bg: #f2f2f7; --card: #ffffff; --text: #1c1c1e; --sub: #8e8e93; --accent: #ff5500; --green: #34c759; --red: #ff3b30; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); margin: 0; padding: 16px; padding-bottom: 40px; }
+    h1 { font-size: 24px; margin: 0 0 16px 0; display: flex; justify-content: space-between; align-items: center; }
+    .btn { background: var(--accent); color: #fff; border: none; border-radius: 12px; padding: 14px; font-size: 16px; font-weight: 600; width: 100%; cursor: pointer; display: block; text-align: center; box-sizing: border-box; }
+    .btn-clear { background: none; color: var(--red); font-size: 13px; border: none; padding: 4px 8px; }
+    input[type="file"] { display: none; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .card { background: var(--card); border-radius: 14px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+    .card-title { font-size: 13px; color: var(--sub); margin-bottom: 4px; }
+    .card-val { font-size: 22px; font-weight: 700; }
+    .delta { font-size: 13px; font-weight: 600; margin-top: 4px; }
+    .chart-box { background: var(--card); border-radius: 14px; padding: 14px; margin-top: 16px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+    th, td { text-align: left; padding: 8px 4px; border-bottom: 1px solid #e5e5ea; }
+    th { color: var(--sub); font-weight: 500; }
+    .empty { text-align: center; color: var(--sub); margin-top: 40px; font-size: 15px; }
+  </style>
+</head>
+<body>
+  <h1>
+    <span>Динамика тела</span>
+    <button class="btn-clear" onclick="clearData()">Очистить</button>
+  </h1>
+
+  <label class="btn">
+    + Загрузить PDF отчеты
+    <input type="file" id="fileInput" accept="application/pdf" multiple>
+  </label>
+
+  <div id="content"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

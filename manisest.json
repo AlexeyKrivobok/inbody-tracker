@@ -1,0 +1,8 @@
+{
+  "name": "InBody Трекер",
+  "short_name": "InBody",
+  "start_url": "index.html",
+  "display": "standalone",
+  "background_color": "#f2f2f7",
+  "theme_color": "#ff5500"
+}
