@@ -10,7 +10,7 @@ function setPeriod(p) {
 
 function getFilteredRecords() {
   if (!records.length || activePeriod === 'all') return records;
-  const lastTs = records[records.length - 1].timestamp;
+  const lastTs = records.at(-1).timestamp;
   const days = activePeriod === '3m' ? 92 : 183;
   const cutoff = lastTs - days * 24 * 60 * 60 * 1000;
   const filtered = records.filter(r => r.timestamp >= cutoff);
@@ -36,7 +36,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
       const parsed = parseDDXReport(text);
       if (parsed && parsed.date) {
         const idx = records.findIndex(r => r.date === parsed.date);
-        if (idx >= 0) records[idx] = parsed;
+        if (idx >= 0) records.splice(idx, 1, parsed);
         else records.push(parsed);
         added++;
       }
@@ -53,7 +53,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
 });
 
 document.getElementById('backupInput').addEventListener('change', async (e) => {
-  const file = e.target.files[0];
+  const file = e.target.files.item(0);
   if (!file) return;
   const statusEl = document.getElementById('status');
 
@@ -65,7 +65,7 @@ document.getElementById('backupInput').addEventListener('change', async (e) => {
     for (const item of imported) {
       if (item && item.date && item.timestamp) {
         const idx = records.findIndex(r => r.date === item.date);
-        if (idx >= 0) { records[idx] = item; updated++; }
+        if (idx >= 0) { records.splice(idx, 1, item); updated++; }
         else { records.push(item); added++; }
       }
     }
@@ -89,7 +89,7 @@ function exportBackup() {
 
   const d = new Date();
   const name = `inbody-backup-${String(d.getDate()).padStart(2,'0')}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getFullYear()).slice(-2)}.json`;
-  const url = URL.createObjectURL(new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob(new Array(JSON.stringify(records, null, 2)), { type: 'application/json' }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
@@ -113,9 +113,9 @@ function parseNumber(str) {
 
 function parsePair(str) {
   const m1 = str.match(/([\d.,]+)\s*кг[\s\S]{0,25}?\(?([\d.,]+)\s*%/i);
-  if (m1) return { kg: parseNumber(m1[1]), pct: parseNumber(m1[2]) };
+  if (m1) return { kg: parseNumber(m1.at(1)), pct: parseNumber(m1.at(2)) };
   const m2 = str.match(/\(?([\d.,]+)\s*%\)?[\s\S]{0,25}?([\d.,]+)\s*кг/i);
-  if (m2) return { kg: parseNumber(m2[2]), pct: parseNumber(m2[1]) };
+  if (m2) return { kg: parseNumber(m2.at(2)), pct: parseNumber(m2.at(1)) };
   return null;
 }
 
@@ -124,8 +124,8 @@ function extractAllPairs(blockText) {
   const rx = /(?:([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%|\(?([\d.,]+)\s*%\)?\s*([\d.,]+)\s*кг)/gi;
   let match;
   while ((match = rx.exec(blockText)) !== null) {
-    if (match[1]) res.push({ kg: parseNumber(match[1]), pct: parseNumber(match[2]) });
-    else res.push({ kg: parseNumber(match[4]), pct: parseNumber(match[3]) });
+    if (match.at(1)) res.push({ kg: parseNumber(match.at(1)), pct: parseNumber(match.at(2)) });
+    else res.push({ kg: parseNumber(match.at(4)), pct: parseNumber(match.at(3)) });
   }
   return res;
 }
@@ -171,7 +171,28 @@ function parseSegments(text) {
   };
 }
 
-  
+function parseDDXReport(rawText) {
+  const text = rawText.replace(/\s+/g, ' ');
+  const m = text.match(/Дата\s+(\d{2})\.(\d{2})\.(\d{2})/);
+  if (!m) return null;
+
+  const dateStr = `${m.at(1)}.${m.at(2)}.${m.at(3)}`;
+  const timestamp = new Date(2000 + parseInt(m.at(3)), parseInt(m.at(2)) - 1, parseInt(m.at(1))).getTime();
+  const grab = (rx) => { const res = text.match(rx); return res ? parseNumber(res.at(1)) : null; };
+
+  return {
+    date: dateStr,
+    timestamp,
+    weight: grab(/Вес[,\s]+кг\s+([\d.,]+)/i) || grab(/Вес\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*кг/i),
+    muscle: grab(/Мышцы[,\s]+кг\s+([\d.,]+)/i) || grab(/Мышцы\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*кг/i),
+    fatPct: grab(/Жир[,\s]+%\s+([\d.,]+)/i) || grab(/Жир\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*%/i),
+    visceral: grab(/Висцеральный жир\s+(?:Ниже нормы|Норма|Выше нормы)?\s*([\d.,]+)/i),
+    water: grab(/Вода\s+([\d.,]+)\s*л/i),
+    bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
+    score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i),
+    seg: parseSegments(text)
+  };
+}
 
 function calcAvg(list, key, dec = 1) {
   const vals = list.map(r => r[key]).filter(v => v !== null && !isNaN(v));
@@ -241,7 +262,7 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
       interaction: { mode: 'index', intersect: false },
       plugins: {
         legend: { position: 'bottom', labels: { boxWidth: 14, font: { size: 12 } } },
-        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label.split(':')[0]}: ${ctx.parsed.y} ${unit}` } }
+        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label.split(':').at(0)}: ${ctx.parsed.y} ${unit}` } }
       },
       scales: {
         x: { grid: { display: false }, ticks: { maxRotation: 45, font: { size: 11 } } },
@@ -279,9 +300,9 @@ function render() {
   }
 
   const viewRecords = getFilteredRecords();
-  const last = viewRecords[viewRecords.length - 1];
-  const prev = viewRecords.length > 1 ? viewRecords[viewRecords.length - 2] : last;
-  const first = viewRecords[0];
+  const last = viewRecords.at(-1);
+  const prev = viewRecords.length > 1 ? viewRecords.at(-2) : last;
+  const first = viewRecords.at(0);
   const avgW = calcAvg(viewRecords, 'weight'), avgM = calcAvg(viewRecords, 'muscle');
   const avgF = calcAvg(viewRecords, 'fatPct'), avgV = calcAvg(viewRecords, 'visceral');
   const rev = viewRecords.slice().reverse();
@@ -333,7 +354,7 @@ function render() {
         <thead><tr><th>Дата</th><th>Вес</th><th>Мышцы</th><th>Жир</th><th>Вода</th></tr></thead>
         <tbody>
           ${rev.map((r, i) => {
-            const p = rev[i + 1] || null;
+            const p = rev.at(i + 1) || null;
             return `<tr><td>${r.date}</td><td>${colorCell(r.weight, p?.weight, '', true, true)}</td><td>${colorCell(r.muscle, p?.muscle, '', false, false)}</td><td>${colorCell(r.fatPct, p?.fatPct, '%', true, false)}</td><td>${colorCell(r.water, p?.water, 'л', false, false)}</td></tr>`;
           }).join('')}
         </tbody>
