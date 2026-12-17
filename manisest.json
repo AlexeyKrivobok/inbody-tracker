@@ -4,5 +4,12 @@
   "start_url": "index.html",
   "display": "standalone",
   "background_color": "#f2f2f7",
-  "theme_color": "#ff5500"
+  "theme_color": "#ff5500",
+  "icons": [
+    {
+      "src": "apple-touch-icon.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
 }
