@@ -111,14 +111,30 @@ function parseNumber(str) {
   return str ? parseFloat(str.replace(',', '.')) : null;
 }
 
-function extractKgPairs(blockText) {
+function parsePair(str) {
+  const m1 = str.match(/([\d.,]+)\s*кг[\s\S]{0,25}?\(?([\d.,]+)\s*%/i);
+  if (m1) return { kg: parseNumber(m1[1]), pct: parseNumber(m1[2]) };
+  const m2 = str.match(/\(?([\d.,]+)\s*%\)?[\s\S]{0,25}?([\d.,]+)\s*кг/i);
+  if (m2) return { kg: parseNumber(m2[2]), pct: parseNumber(m2[1]) };
+  return null;
+}
+
+function extractAllPairs(blockText) {
   const res = new Array();
-  const rx = /([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%/gi;
+  const rx = /(?:([\d.,]+)\s*кг\s*\(?([\d.,]+)\s*%|\(?([\d.,]+)\s*%\)?\s*([\d.,]+)\s*кг)/gi;
   let match;
   while ((match = rx.exec(blockText)) !== null) {
-    res.push({ kg: parseNumber(match[1]), pct: parseNumber(match[2]) });
+    if (match[1]) res.push({ kg: parseNumber(match[1]), pct: parseNumber(match[2]) });
+    else res.push({ kg: parseNumber(match[4]), pct: parseNumber(match[3]) });
   }
   return res;
+}
+
+function grabSegByLabel(block, label, lookBehind) {
+  const idx = block.indexOf(label);
+  if (idx === -1) return null;
+  const slice = lookBehind ? block.slice(Math.max(0, idx - 45), idx + label.length + 15) : block.slice(idx, idx + label.length + 45);
+  return parsePair(slice);
 }
 
 function parseSegments(text) {
@@ -126,45 +142,36 @@ function parseSegments(text) {
   const fStart = text.indexOf('Содержание Жира');
   if (mStart === -1 || fStart === -1) return null;
 
-  const mPairs = extractKgPairs(text.slice(mStart, fStart));
-  const fPairs = extractKgPairs(text.slice(fStart));
+  const mBlock = text.slice(mStart, fStart);
+  const fBlock = text.slice(fStart);
+
+  if (mBlock.includes('Левая рука')) {
+    const seg = {
+      mLA: grabSegByLabel(mBlock, 'Левая рука', false),
+      mRA: grabSegByLabel(mBlock, 'Правая рука', false),
+      mTrunk: grabSegByLabel(mBlock, 'Торс', false),
+      mLegsL: grabSegByLabel(mBlock, 'Левая нога', true),
+      mRL: grabSegByLabel(mBlock, 'Правая нога', true),
+      fLA: grabSegByLabel(fBlock, 'Левая рука', false),
+      fRA: grabSegByLabel(fBlock, 'Правая рука', false),
+      fTrunk: grabSegByLabel(fBlock, 'Торс', false),
+      fLL: grabSegByLabel(fBlock, 'Левая нога', true),
+      fRL: grabSegByLabel(fBlock, 'Правая нога', true)
+    };
+    if (seg.mLA && seg.mTrunk && seg.fLA) return seg;
+  }
+
+  const mPairs = extractAllPairs(mBlock);
+  const fPairs = extractAllPairs(fBlock);
   if (mPairs.length < 5 || fPairs.length < 5) return null;
 
-  const isNew = text.slice(mStart, fStart).includes('Левая рука');
-  if (isNew) {
-    return {
-      mLA: mPairs[0], mLegsL: mPairs[1], mTrunk: mPairs[2], mRA: mPairs[3], mRL: mPairs[4],
-      fLA: fPairs[0], fTrunk: fPairs[1], fLL: fPairs[2], fRA: fPairs[3], fRL: fPairs[4]
-    };
-  }
   return {
-    mLA: mPairs[0], mRA: mPairs[1], mTrunk: mPairs[2], mLegsL: mPairs[3], mRL: mPairs[4],
-    fLA: fPairs[0], fTrunk: fPairs[1], fRA: fPairs[2], fLL: fPairs[3], fRL: fPairs[4]
+    mLA: mPairs.at(0), mRA: mPairs.at(1), mTrunk: mPairs.at(2), mLegsL: mPairs.at(3), mRL: mPairs.at(4),
+    fLA: fPairs.at(0), fTrunk: fPairs.at(1), fRA: fPairs.at(2), fLL: fPairs.at(3), fRL: fPairs.at(4)
   };
 }
 
-function parseDDXReport(rawText) {
-  const text = rawText.replace(/\s+/g, ' ');
-  const m = text.match(/Дата\s+(\d{2})\.(\d{2})\.(\d{2})/);
-  if (!m) return null;
-
-  const dateStr = `${m[1]}.${m[2]}.${m[3]}`;
-  const timestamp = new Date(2000 + parseInt(m[3]), parseInt(m[2]) - 1, parseInt(m[1])).getTime();
-  const grab = (rx) => { const res = text.match(rx); return res ? parseNumber(res[1]) : null; };
-
-  return {
-    date: dateStr,
-    timestamp,
-    weight: grab(/Вес[,\s]+кг\s+([\d.,]+)/i) || grab(/Вес\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*кг/i),
-    muscle: grab(/Мышцы[,\s]+кг\s+([\d.,]+)/i) || grab(/Мышцы\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*кг/i),
-    fatPct: grab(/Жир[,\s]+%\s+([\d.,]+)/i) || grab(/Жир\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*%/i),
-    visceral: grab(/Висцеральный жир\s+(?:Ниже нормы|Норма|Выше нормы)?\s*([\d.,]+)/i),
-    water: grab(/Вода\s+([\d.,]+)\s*л/i),
-    bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
-    score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i),
-    seg: parseSegments(text)
-  };
-}
+  
 
 function calcAvg(list, key, dec = 1) {
   const vals = list.map(r => r[key]).filter(v => v !== null && !isNaN(v));
