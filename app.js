@@ -113,9 +113,9 @@ function parseNumber(str) {
 }
 
 function parsePair(str) {
-  const m1 = str.match(/([\d.,]+)\s*кг[\s\S]{0,25}?\(?([\d.,]+)\s*%/i);
+  const m1 = str.match(/([\d.,]+)\s*кг[\s\S]{0,35}?\(?([\d.,]+)\s*%/i);
   if (m1) return { kg: parseNumber(m1[1]), pct: parseNumber(m1[2]) };
-  const m2 = str.match(/\(?([\d.,]+)\s*%\)?[\s\S]{0,25}?([\d.,]+)\s*кг/i);
+  const m2 = str.match(/\(?([\d.,]+)\s*%\)?[\s\S]{0,35}?([\d.,]+)\s*кг/i);
   if (m2) return { kg: parseNumber(m2[2]), pct: parseNumber(m2[1]) };
   return null;
 }
@@ -134,13 +134,13 @@ function extractAllPairs(blockText) {
 function grabSegByLabel(block, label, lookBehind) {
   const idx = block.indexOf(label);
   if (idx === -1) return null;
-  const slice = lookBehind ? block.slice(Math.max(0, idx - 45), idx + label.length + 15) : block.slice(idx, idx + label.length + 45);
+  const slice = lookBehind ? block.slice(Math.max(0, idx - 55), idx + label.length + 25) : block.slice(idx, idx + label.length + 55);
   return parsePair(slice);
 }
 
 function parseSegments(text) {
-  const mStart = text.indexOf('Содержание мышц');
-  const fStart = text.indexOf('Содержание Жира');
+  const mStart = text.search(/Содержание\s+мышц/i);
+  const fStart = text.search(/Содержание\s+жира/i);
   if (mStart === -1 || fStart === -1) return null;
 
   const mBlock = text.slice(mStart, fStart);
@@ -180,6 +180,13 @@ function parseDDXReport(rawText) {
   const dateStr = `${m[1]}.${m[2]}.${m[3]}`;
   const timestamp = new Date(2000 + parseInt(m[3]), parseInt(m[2]) - 1, parseInt(m[1])).getTime();
   const grab = (rx) => { const res = text.match(rx); return res ? parseNumber(res[1]) : null; };
+  const seg = parseSegments(text);
+
+  let debugTail = '';
+  if (!seg) {
+    const idx = text.search(/Содержание/i);
+    debugTail = idx >= 0 ? text.slice(idx, idx + 450) : text.slice(-450);
+  }
 
   return {
     date: dateStr,
@@ -191,7 +198,8 @@ function parseDDXReport(rawText) {
     water: grab(/Вода\s+([\d.,]+)\s*л/i),
     bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
     score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i),
-    seg: parseSegments(text)
+    seg,
+    debugTail
   };
 }
 
@@ -327,7 +335,8 @@ function render() {
       { name: 'Правая нога', curr: s.fRL, prev: p.fRL }
     ], true);
   } else {
-    segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.</div>';
+    const dbg = last.debugTail ? `<div style="margin-top:8px; font-size:11px; color:#555; word-break:break-all; background:#f2f2f7; padding:8px; border-radius:8px;"><b>Текст из PDF:</b> ${last.debugTail}</div>` : '';
+    segHTML = `<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.${dbg}</div>`;
   }
 
   container.innerHTML = `
