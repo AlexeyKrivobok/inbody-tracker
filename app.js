@@ -1,4 +1,4 @@
-const APP_VERSION = 'v2.4';
+const APP_VERSION = 'v2.5';
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
@@ -114,36 +114,32 @@ function parseNumber(str) {
 }
 
 function parseSegments(text) {
-  let idx = text.search(/Содержание\s+Жира/i);
-  if (idx === -1) idx = text.search(/Содержание\s+мышц/i);
-  if (idx === -1) return null;
-
-  let tail = text.slice(idx).replace(/^Содержание\s+мышц\s+[\d.,]+\s*кг/i, '').replace(/Содержание\s+Жира\s+[\d.,]+\s*кг/i, '');
-  const rx = /(?:([\d.,]+)\s*кг(?:[^\d%]{0,30}?)([\d.,]+)\s*%|([\d.,]+)\s*%(?:[^\dк]{0,30}?)([\d.,]+)\s*кг)/gi;
+  const rx = /(?:([\d.,]+)\s*кг(?:[^\d%]{0,45}?)([\d.,]+)\s*%|([\d.,]+)\s*%(?:[^\dк]{0,45}?)([\d.,]+)\s*кг)/gi;
   const pairs = [];
   let m;
 
-  while ((m = rx.exec(tail)) !== null) {
-    if (m[1]) {
-      pairs.push({ kg: parseNumber(m[1]), pct: parseNumber(m[2]) });
-    } else {
-      pairs.push({ kg: parseNumber(m[4]), pct: parseNumber(m[3]) });
+  while ((m = rx.exec(text)) !== null) {
+    const kg = m[1] ? parseNumber(m[1]) : parseNumber(m[4]);
+    const pct = m[1] ? parseNumber(m[2]) : parseNumber(m[3]);
+    if (kg !== null && pct !== null && kg < 45 && pct >= 30 && pct <= 250) {
+      pairs.push({ kg, pct });
     }
   }
 
   if (pairs.length < 10) return null;
 
+  const segPairs = pairs.slice(-10);
   return {
-    mLA: pairs[0],
-    mRA: pairs[1],
-    mTrunk: pairs[2],
-    mLegsL: pairs[3],
-    mRL: pairs[4],
-    fLA: pairs[5],
-    fRA: pairs[6],
-    fTrunk: pairs[7],
-    fLL: pairs[8],
-    fRL: pairs[9]
+    mLA: segPairs[0],
+    mRA: segPairs[1],
+    mTrunk: segPairs[2],
+    mLegsL: segPairs[3],
+    mRL: segPairs[4],
+    fLA: segPairs[5],
+    fRA: segPairs[6],
+    fTrunk: segPairs[7],
+    fLL: segPairs[8],
+    fRL: segPairs[9]
   };
 }
 
@@ -155,6 +151,7 @@ function parseDDXReport(rawText) {
   const dateStr = `${m[1]}.${m[2]}.${m[3]}`;
   const timestamp = new Date(2000 + parseInt(m[3]), parseInt(m[2]) - 1, parseInt(m[1])).getTime();
   const grab = (rx) => { const res = text.match(rx); return res ? parseNumber(res[1]) : null; };
+  const seg = parseSegments(text);
 
   return {
     date: dateStr,
@@ -166,7 +163,8 @@ function parseDDXReport(rawText) {
     water: grab(/Вода\s+([\d.,]+)\s*л/i),
     bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
     score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i),
-    seg: parseSegments(text)
+    seg,
+    debugTail: seg ? '' : text.slice(-450)
   };
 }
 
@@ -377,7 +375,8 @@ function render() {
       '#ff5500'
     );
   } else {
-    segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.</div>';
+    const dbg = last.debugTail ? `<div style="margin-top:8px; font-size:11px; color:#555; word-break:break-all; background:#f2f2f7; padding:8px; border-radius:8px;"><b>Текст PDF (${last.date}):</b> ${last.debugTail}</div>` : '';
+    segHTML = `<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.${dbg}</div>`;
   }
 
   const infoLine = isLastMode
