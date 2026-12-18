@@ -1,8 +1,8 @@
-const APP_VERSION = 'v2.3';
+const APP_VERSION = 'v2.4';
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
-let activePeriod = 'all';
+let activePeriod = 'last';
 
 function setPeriod(p) {
   activePeriod = p;
@@ -10,7 +10,7 @@ function setPeriod(p) {
 }
 
 function getFilteredRecords() {
-  if (!records.length || activePeriod === 'all') return records;
+  if (!records.length || activePeriod === 'all' || activePeriod === 'last') return records;
   const lastTs = records[records.length - 1].timestamp;
   const days = activePeriod === '3m' ? 92 : 183;
   const cutoff = lastTs - days * 24 * 60 * 60 * 1000;
@@ -249,7 +249,16 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
   });
 }
 
-function renderSegVisual(title, subtitle, zones, startZones, inverse, accentColor) {
+function findCompareRecord(targetRec, pool) {
+  for (let i = 0; i < pool.length; i++) {
+    if (pool[i].date !== targetRec.date && pool[i].seg) {
+      return pool[i];
+    }
+  }
+  return null;
+}
+
+function renderSegVisual(title, subtitle, zones, compareZones, inverse, accentColor) {
   const renderCard = (z, p, extraClass = '') => {
     const pct = z?.pct ?? 0;
     const barW = Math.min(100, Math.max(8, Math.round((pct / 130) * 100)));
@@ -279,11 +288,11 @@ function renderSegVisual(title, subtitle, zones, startZones, inverse, accentColo
         <div style="font-size:11px; color:#8e8e93;">${subtitle}</div>
       </div>
       <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px;">
-        ${renderCard(zones.la, startZones?.la)}
-        ${renderCard(zones.ra, startZones?.ra)}
-        ${renderCard(zones.tr, startZones?.tr, 'grid-column: 1 / -1;')}
-        ${renderCard(zones.ll, startZones?.ll)}
-        ${renderCard(zones.rl, startZones?.rl)}
+        ${renderCard(zones.la, compareZones?.la)}
+        ${renderCard(zones.ra, compareZones?.ra)}
+        ${renderCard(zones.tr, compareZones?.tr, 'grid-column: 1 / -1;')}
+        ${renderCard(zones.ll, compareZones?.ll)}
+        ${renderCard(zones.rl, compareZones?.rl)}
       </div>
     </div>
   `;
@@ -315,23 +324,34 @@ function render() {
     return;
   }
 
+  const isLastMode = activePeriod === 'last';
   const viewRecords = getFilteredRecords();
-  const last = viewRecords[viewRecords.length - 1];
-  const prev = viewRecords.length > 1 ? viewRecords[viewRecords.length - 2] : last;
-  const first = viewRecords[0];
-  const avgW = calcAvg(viewRecords, 'weight'), avgM = calcAvg(viewRecords, 'muscle');
-  const avgF = calcAvg(viewRecords, 'fatPct'), avgV = calcAvg(viewRecords, 'visceral');
-  const rev = viewRecords.slice().reverse();
+  const last = records[records.length - 1];
+  const prev = records.length > 1 ? records[records.length - 2] : last;
+  const firstInPeriod = viewRecords[0];
+
+  const avgW = calcAvg(viewRecords, 'weight');
+  const avgM = calcAvg(viewRecords, 'muscle');
+  const avgF = calcAvg(viewRecords, 'fatPct');
+  const avgV = calcAvg(viewRecords, 'visceral');
+
+  const allRev = records.slice().reverse();
 
   let segHTML = '';
   if (last.seg) {
     const s = last.seg;
-    const baseRec = viewRecords.length > 1 ? first : last;
-    const b = baseRec.seg || {};
-    const subLabel = viewRecords.length > 1 ? `с ${baseRec.date}` : `${last.date}`;
+    let compareRec = null;
+    if (isLastMode) {
+      compareRec = prev && prev.seg ? prev : findCompareRecord(last, records.slice(0, -1).reverse());
+    } else {
+      compareRec = findCompareRecord(last, viewRecords);
+    }
+    const b = compareRec?.seg || {};
+    const subLabel = compareRec ? `изм. с ${compareRec.date}` : `${last.date}`;
+
     segHTML = renderSegVisual(
       'Сегменты: Мышцы',
-      `изм. ${subLabel}`,
+      subLabel,
       {
         la: { label: 'Левая рука', ...s.mLA },
         ra: { label: 'Правая рука', ...s.mRA },
@@ -344,7 +364,7 @@ function render() {
       '#34c759'
     ) + renderSegVisual(
       'Сегменты: Жир',
-      `изм. ${subLabel}`,
+      subLabel,
       {
         la: { label: 'Левая рука', ...s.fLA },
         ra: { label: 'Правая рука', ...s.fRA },
@@ -360,33 +380,48 @@ function render() {
     segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.</div>';
   }
 
-  container.innerHTML = `
-    <div class="period-bar">
-      <button class="period-btn ${activePeriod === '3m' ? 'active' : ''}" onclick="setPeriod('3m')">3 месяца</button>
-      <button class="period-btn ${activePeriod === '6m' ? 'active' : ''}" onclick="setPeriod('6m')">Полгода</button>
-      <button class="period-btn ${activePeriod === 'all' ? 'active' : ''}" onclick="setPeriod('all')">Всё время</button>
-    </div>
+  const infoLine = isLastMode
+    ? `Замер от <b>${last.date}</b>${records.length > 1 ? ` • <span style="font-size:12px;">изм. с ${prev.date}</span>` : ''}`
+    : `Замеров: <b>${viewRecords.length}</b> (${firstInPeriod.date} – ${last.date}) • <span style="font-size:12px;">пред. / сред. за период</span>`;
 
-    <div style="font-size:13px; color:#8e8e93; margin-top:12px;">
-      Замеров: <b>${viewRecords.length}</b> (${first.date} – ${last.date}) • <span style="font-size:12px;">пред. / сред.</span>
-    </div>
-    <div class="grid">
-      <div class="card"><div class="card-title">Вес</div><div class="card-val">${last.weight} кг</div><div class="delta">${formatDelta(last.weight, prev.weight, 'кг', true)} <span style="color:#8e8e93">/ ср. ${avgW ?? '—'}</span></div></div>
-      <div class="card"><div class="card-title">Мышцы</div><div class="card-val">${last.muscle} кг</div><div class="delta">${formatDelta(last.muscle, prev.muscle, 'кг', false)} <span style="color:#8e8e93">/ ср. ${avgM ?? '—'}</span></div></div>
-      <div class="card"><div class="card-title">Жир</div><div class="card-val">${last.fatPct} %</div><div class="delta">${formatDelta(last.fatPct, prev.fatPct, '%', true)} <span style="color:#8e8e93">/ ср. ${avgF ?? '—'}%</span></div></div>
-      <div class="card"><div class="card-title">Висц. жир</div><div class="card-val">${last.visceral ?? '—'}</div><div class="delta">${formatDelta(last.visceral, prev.visceral, '', true)} <span style="color:#8e8e93">/ ср. ${avgV ?? '—'}</span></div></div>
-    </div>
+  const cardSub = (currVal, prevVal, avgVal, unit, inv) => {
+    const dHtml = formatDelta(currVal, prevVal, unit, inv);
+    if (isLastMode) return dHtml;
+    return `${dHtml} <span style="color:#8e8e93">/ ср. ${avgVal ?? '—'}${unit === '%' ? '%' : ''}</span>`;
+  };
+
+  const chartsSection = isLastMode ? '' : `
     <div class="chart-box"><div class="card-title">Динамика веса (кг)</div><canvas id="weightChart"></canvas></div>
     <div class="chart-box"><div class="card-title">Процент жира (%)</div><canvas id="fatChart"></canvas></div>
     <div class="chart-box"><div class="card-title">Скелетные мышцы (кг)</div><canvas id="muscleChart"></canvas></div>
+  `;
+
+  container.innerHTML = `
+    <div class="period-bar" style="grid-template-columns: repeat(4, 1fr);">
+      <button class="period-btn ${activePeriod === 'last' ? 'active' : ''}" onclick="setPeriod('last')" style="padding:7px 2px; font-size:12px;">Последний</button>
+      <button class="period-btn ${activePeriod === '3m' ? 'active' : ''}" onclick="setPeriod('3m')" style="padding:7px 2px; font-size:12px;">3 мес</button>
+      <button class="period-btn ${activePeriod === '6m' ? 'active' : ''}" onclick="setPeriod('6m')" style="padding:7px 2px; font-size:12px;">6 мес</button>
+      <button class="period-btn ${activePeriod === 'all' ? 'active' : ''}" onclick="setPeriod('all')" style="padding:7px 2px; font-size:12px;">Всё время</button>
+    </div>
+
+    <div style="font-size:13px; color:#8e8e93; margin-top:12px;">
+      ${infoLine}
+    </div>
+    <div class="grid">
+      <div class="card"><div class="card-title">Вес</div><div class="card-val">${last.weight} кг</div><div class="delta">${cardSub(last.weight, prev.weight, avgW, 'кг', true)}</div></div>
+      <div class="card"><div class="card-title">Мышцы</div><div class="card-val">${last.muscle} кг</div><div class="delta">${cardSub(last.muscle, prev.muscle, avgM, 'кг', false)}</div></div>
+      <div class="card"><div class="card-title">Жир</div><div class="card-val">${last.fatPct} %</div><div class="delta">${cardSub(last.fatPct, prev.fatPct, avgF, '%', true)}</div></div>
+      <div class="card"><div class="card-title">Висц. жир</div><div class="card-val">${last.visceral ?? '—'}</div><div class="delta">${cardSub(last.visceral, prev.visceral, avgV, '', true)}</div></div>
+    </div>
+    ${chartsSection}
     ${segHTML}
     <div class="chart-box">
       <div class="card-title">История замеров</div>
       <table>
         <thead><tr><th>Дата</th><th>Вес</th><th>Мышцы</th><th>Жир</th><th>Вода</th></tr></thead>
         <tbody>
-          ${rev.map((r, i) => {
-            const p = rev[i + 1] || null;
+          ${allRev.map((r, i) => {
+            const p = allRev[i + 1] || null;
             return `<tr><td>${r.date}</td><td>${colorCell(r.weight, p?.weight, '', true, true)}</td><td>${colorCell(r.muscle, p?.muscle, '', false, false)}</td><td>${colorCell(r.fatPct, p?.fatPct, '%', true, false)}</td><td>${colorCell(r.water, p?.water, 'л', false, false)}</td></tr>`;
           }).join('')}
         </tbody>
@@ -395,11 +430,12 @@ function render() {
     <div style="text-align:center; font-size:11px; color:#aeaeb2; margin-top:16px;">InBody DDX Трекер • ${APP_VERSION}</div>
   `;
 
-  if (!window.Chart) return;
-  const labels = viewRecords.map(r => r.date.slice(0, 5));
-  charts.push(buildSingleMetricChart('weightChart', labels, viewRecords.map(r => r.weight), avgW, 'Вес', 'кг', '#1c1c1e', 'rgba(28,28,30,0.06)'));
-  charts.push(buildSingleMetricChart('fatChart', labels, viewRecords.map(r => r.fatPct), avgF, 'Жир', '%', '#ff5500', 'rgba(255,85,0,0.1)'));
-  charts.push(buildSingleMetricChart('muscleChart', labels, viewRecords.map(r => r.muscle), avgM, 'Мышцы', 'кг', '#34c759', 'rgba(52,199,89,0.08)'));
+  if (!isLastMode && window.Chart) {
+    const labels = viewRecords.map(r => r.date.slice(0, 5));
+    charts.push(buildSingleMetricChart('weightChart', labels, viewRecords.map(r => r.weight), avgW, 'Вес', 'кг', '#1c1c1e', 'rgba(28,28,30,0.06)'));
+    charts.push(buildSingleMetricChart('fatChart', labels, viewRecords.map(r => r.fatPct), avgF, 'Жир', '%', '#ff5500', 'rgba(255,85,0,0.1)'));
+    charts.push(buildSingleMetricChart('muscleChart', labels, viewRecords.map(r => r.muscle), avgM, 'Мышцы', 'кг', '#34c759', 'rgba(52,199,89,0.08)'));
+  }
 }
 
 render();
