@@ -1,11 +1,37 @@
-const APP_VERSION = 'v2.5';
+const APP_VERSION = 'v3.0';
 const STORAGE_KEY = 'ddx_inbody_records';
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = [];
 let activePeriod = 'last';
+let selectedDate = null;
 
 function setPeriod(p) {
   activePeriod = p;
+  if (p !== 'last') selectedDate = null;
+  render();
+}
+
+function selectRecord(dateStr) {
+  selectedDate = dateStr;
+  activePeriod = 'last';
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  render();
+}
+
+function resetToLatest() {
+  selectedDate = null;
+  activePeriod = 'last';
+  render();
+}
+
+function deleteRecord(dateStr, event) {
+  if (event) event.stopPropagation();
+  if (!confirm(`Удалить замер от ${dateStr}?`)) return;
+  records = records.filter(r => r.date !== dateStr);
+  if (selectedDate === dateStr) selectedDate = null;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+  const statusEl = document.getElementById('status');
+  if (statusEl) statusEl.textContent = `Замер от ${dateStr} удалён`;
   render();
 }
 
@@ -49,6 +75,7 @@ document.getElementById('fileInput').addEventListener('change', async (e) => {
   records.sort((a, b) => a.timestamp - b.timestamp);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
   e.target.value = '';
+  selectedDate = null;
   statusEl.textContent = added ? `Загружено отчетов: ${added}` : 'Не распознан формат PDF';
   render();
 });
@@ -73,6 +100,7 @@ document.getElementById('backupInput').addEventListener('change', async (e) => {
 
     records.sort((a, b) => a.timestamp - b.timestamp);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+    selectedDate = null;
     statusEl.textContent = `Бэкап: +${added} новых, обновлено ${updated}`;
     render();
   } catch (err) {
@@ -163,8 +191,7 @@ function parseDDXReport(rawText) {
     water: grab(/Вода\s+([\d.,]+)\s*л/i),
     bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
     score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i),
-    seg,
-    debugTail: seg ? '' : text.slice(-450)
+    seg
   };
 }
 
@@ -196,6 +223,7 @@ function colorCell(curr, prev, suffix = '', inverse = false, bold = false) {
 function clearData() {
   if (confirm('Удалить все загруженные замеры?')) {
     records = [];
+    selectedDate = null;
     localStorage.removeItem(STORAGE_KEY);
     document.getElementById('status').textContent = '';
     render();
@@ -324,8 +352,17 @@ function render() {
 
   const isLastMode = activePeriod === 'last';
   const viewRecords = getFilteredRecords();
-  const last = records[records.length - 1];
-  const prev = records.length > 1 ? records[records.length - 2] : last;
+
+  let targetIdx = records.length - 1;
+  if (isLastMode && selectedDate) {
+    const foundIdx = records.findIndex(r => r.date === selectedDate);
+    if (foundIdx >= 0) targetIdx = foundIdx;
+    else selectedDate = null;
+  }
+
+  const isHistoricalView = isLastMode && selectedDate && targetIdx < records.length - 1;
+  const targetRec = records[targetIdx];
+  const prevRec = targetIdx > 0 ? records[targetIdx - 1] : null;
   const firstInPeriod = viewRecords[0];
 
   const avgW = calcAvg(viewRecords, 'weight');
@@ -336,16 +373,16 @@ function render() {
   const allRev = records.slice().reverse();
 
   let segHTML = '';
-  if (last.seg) {
-    const s = last.seg;
+  if (targetRec.seg) {
+    const s = targetRec.seg;
     let compareRec = null;
     if (isLastMode) {
-      compareRec = prev && prev.seg ? prev : findCompareRecord(last, records.slice(0, -1).reverse());
+      compareRec = prevRec && prevRec.seg ? prevRec : findCompareRecord(targetRec, records.slice(0, targetIdx).reverse());
     } else {
-      compareRec = findCompareRecord(last, viewRecords);
+      compareRec = findCompareRecord(targetRec, viewRecords);
     }
     const b = compareRec?.seg || {};
-    const subLabel = compareRec ? `изм. с ${compareRec.date}` : `${last.date}`;
+    const subLabel = compareRec ? `изм. с ${compareRec.date}` : `${targetRec.date}`;
 
     segHTML = renderSegVisual(
       'Сегменты: Мышцы',
@@ -375,13 +412,24 @@ function render() {
       '#ff5500'
     );
   } else {
-    const dbg = last.debugTail ? `<div style="margin-top:8px; font-size:11px; color:#555; word-break:break-all; background:#f2f2f7; padding:8px; border-radius:8px;"><b>Текст PDF (${last.date}):</b> ${last.debugTail}</div>` : '';
-    segHTML = `<div class="chart-box" style="font-size:13px; color:#8e8e93;">Чтобы увидеть сегментарный анализ по рукам, ногам и торсу, загрузи PDF-файлы повторно.${dbg}</div>`;
+    segHTML = '<div class="chart-box" style="font-size:13px; color:#8e8e93;">Для этого замера данные сегментов отсутствуют.</div>';
   }
 
-  const infoLine = isLastMode
-    ? `Замер от <b>${last.date}</b>${records.length > 1 ? ` • <span style="font-size:12px;">изм. с ${prev.date}</span>` : ''}`
-    : `Замеров: <b>${viewRecords.length}</b> (${firstInPeriod.date} – ${last.date}) • <span style="font-size:12px;">пред. / сред. за период</span>`;
+  let infoLine = '';
+  if (isLastMode) {
+    const diffPart = prevRec ? ` • <span style="font-size:12px;">изм. с ${prevRec.date}</span>` : ' • <span style="font-size:12px;">первый замер</span>';
+    const backBtn = isHistoricalView
+      ? `<button onclick="resetToLatest()" style="background:#ff5500; color:#fff; border:none; border-radius:8px; padding:4px 10px; font-size:12px; font-weight:600; cursor:pointer;">К последнему</button>`
+      : '';
+    infoLine = `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; font-size:13px; color:#8e8e93; margin-top:12px;">
+      <span>Замер от <b style="color:#1c1c1e;">${targetRec.date}</b>${diffPart}</span>
+      ${backBtn}
+    </div>`;
+  } else {
+    infoLine = `<div style="font-size:13px; color:#8e8e93; margin-top:12px;">
+      Замеров: <b>${viewRecords.length}</b> (${firstInPeriod.date} – ${targetRec.date}) • <span style="font-size:12px;">пред. / сред. за период</span>
+    </div>`;
+  }
 
   const cardSub = (currVal, prevVal, avgVal, unit, inv) => {
     const dHtml = formatDelta(currVal, prevVal, unit, inv);
@@ -395,33 +443,48 @@ function render() {
     <div class="chart-box"><div class="card-title">Скелетные мышцы (кг)</div><canvas id="muscleChart"></canvas></div>
   `;
 
+  const lastTabLabel = isHistoricalView ? `${targetRec.date.slice(0, 5)}` : 'Последний';
+
   container.innerHTML = `
     <div class="period-bar" style="grid-template-columns: repeat(4, 1fr);">
-      <button class="period-btn ${activePeriod === 'last' ? 'active' : ''}" onclick="setPeriod('last')" style="padding:7px 2px; font-size:12px;">Последний</button>
+      <button class="period-btn ${activePeriod === 'last' ? 'active' : ''}" onclick="setPeriod('last')" style="padding:7px 2px; font-size:12px;">${lastTabLabel}</button>
       <button class="period-btn ${activePeriod === '3m' ? 'active' : ''}" onclick="setPeriod('3m')" style="padding:7px 2px; font-size:12px;">3 мес</button>
       <button class="period-btn ${activePeriod === '6m' ? 'active' : ''}" onclick="setPeriod('6m')" style="padding:7px 2px; font-size:12px;">6 мес</button>
       <button class="period-btn ${activePeriod === 'all' ? 'active' : ''}" onclick="setPeriod('all')" style="padding:7px 2px; font-size:12px;">Всё время</button>
     </div>
 
-    <div style="font-size:13px; color:#8e8e93; margin-top:12px;">
-      ${infoLine}
-    </div>
+    ${infoLine}
     <div class="grid">
-      <div class="card"><div class="card-title">Вес</div><div class="card-val">${last.weight} кг</div><div class="delta">${cardSub(last.weight, prev.weight, avgW, 'кг', true)}</div></div>
-      <div class="card"><div class="card-title">Мышцы</div><div class="card-val">${last.muscle} кг</div><div class="delta">${cardSub(last.muscle, prev.muscle, avgM, 'кг', false)}</div></div>
-      <div class="card"><div class="card-title">Жир</div><div class="card-val">${last.fatPct} %</div><div class="delta">${cardSub(last.fatPct, prev.fatPct, avgF, '%', true)}</div></div>
-      <div class="card"><div class="card-title">Висц. жир</div><div class="card-val">${last.visceral ?? '—'}</div><div class="delta">${cardSub(last.visceral, prev.visceral, avgV, '', true)}</div></div>
+      <div class="card"><div class="card-title">Вес</div><div class="card-val">${targetRec.weight} кг</div><div class="delta">${cardSub(targetRec.weight, prevRec?.weight, avgW, 'кг', true)}</div></div>
+      <div class="card"><div class="card-title">Мышцы</div><div class="card-val">${targetRec.muscle} кг</div><div class="delta">${cardSub(targetRec.muscle, prevRec?.muscle, avgM, 'кг', false)}</div></div>
+      <div class="card"><div class="card-title">Жир</div><div class="card-val">${targetRec.fatPct} %</div><div class="delta">${cardSub(targetRec.fatPct, prevRec?.fatPct, avgF, '%', true)}</div></div>
+      <div class="card"><div class="card-title">Висц. жир</div><div class="card-val">${targetRec.visceral ?? '—'}</div><div class="delta">${cardSub(targetRec.visceral, prevRec?.visceral, avgV, '', true)}</div></div>
     </div>
     ${chartsSection}
     ${segHTML}
     <div class="chart-box">
-      <div class="card-title">История замеров</div>
+      <div style="display:flex; justify-content:space-between; align-items:baseline;">
+        <div class="card-title">История замеров</div>
+        <div style="font-size:11px; color:#8e8e93;">нажми для просмотра</div>
+      </div>
       <table>
-        <thead><tr><th>Дата</th><th>Вес</th><th>Мышцы</th><th>Жир</th><th>Вода</th></tr></thead>
+        <thead><tr><th>Дата</th><th>Вес</th><th>Мышцы</th><th>Жир</th><th>Вода</th><th style="width:24px;"></th></tr></thead>
         <tbody>
           ${allRev.map((r, i) => {
             const p = allRev[i + 1] || null;
-            return `<tr><td>${r.date}</td><td>${colorCell(r.weight, p?.weight, '', true, true)}</td><td>${colorCell(r.muscle, p?.muscle, '', false, false)}</td><td>${colorCell(r.fatPct, p?.fatPct, '%', true, false)}</td><td>${colorCell(r.water, p?.water, 'л', false, false)}</td></tr>`;
+            const isSelected = isLastMode && r.date === targetRec.date;
+            const rowBg = isSelected ? 'background:#fff5f0;' : '';
+            const dateBadge = isSelected ? `<b style="color:#ff5500;">${r.date}</b>` : r.date;
+            return `<tr onclick="selectRecord('${r.date}')" style="cursor:pointer; ${rowBg}">
+              <td style="padding:9px 4px;">${dateBadge}</td>
+              <td style="padding:9px 4px;">${colorCell(r.weight, p?.weight, '', true, true)}</td>
+              <td style="padding:9px 4px;">${colorCell(r.muscle, p?.muscle, '', false, false)}</td>
+              <td style="padding:9px 4px;">${colorCell(r.fatPct, p?.fatPct, '%', true, false)}</td>
+              <td style="padding:9px 4px;">${colorCell(r.water, p?.water, 'л', false, false)}</td>
+              <td style="padding:9px 2px; text-align:right;">
+                <button onclick="deleteRecord('${r.date}', event)" title="Удалить" style="background:none; border:none; color:#c7c7cc; font-size:16px; line-height:1; padding:4px 6px; cursor:pointer;">✕</button>
+              </td>
+            </tr>`;
           }).join('')}
         </tbody>
       </table>
