@@ -1,11 +1,16 @@
 const STORAGE_KEY = 'ddx_inbody_records';
 const GOAL_KEY = 'ddx_inbody_goal';
-const APP_VERSION = 'v4.0';
+const ACT_KEY = 'ddx_inbody_activity';
+const STYLE_KEY = 'ddx_inbody_style';
+const APP_VERSION = 'v4.1';
+
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = new Array();
 let activePeriod = 'last';
 let selectedDate = null;
 let userGoal = localStorage.getItem(GOAL_KEY) || 'recomp';
+let userActivity = localStorage.getItem(ACT_KEY) || 'med';
+let userStyle = localStorage.getItem(STYLE_KEY) || 'group';
 
 function initHeaderBadge() {
   const h1 = document.querySelector('h1');
@@ -26,6 +31,18 @@ function setPeriod(p) {
 function setGoal(g) {
   userGoal = g;
   localStorage.setItem(GOAL_KEY, g);
+  render();
+}
+
+function setActivity(a) {
+  userActivity = a;
+  localStorage.setItem(ACT_KEY, a);
+  render();
+}
+
+function setStyle(s) {
+  userStyle = s;
+  localStorage.setItem(STYLE_KEY, s);
   render();
 }
 
@@ -366,66 +383,112 @@ function renderCoachTab() {
   if (recent.length > 1) {
     if (dM > 0.2 && dF <= 0) {
       trendTitle = 'Качественная рекомпозиция';
-      trendText = `За последние ${recent.length} замера мышцы выросли (+${dM} кг), а процент жира снизился (${dF}%). Текущий режим питания и нагрузок работает отлично.`;
+      trendText = `За последние ${recent.length} замера мышцы выросли (+${dM} кг), а процент жира снизился (${dF}%). Текущий баланс нагрузок и питания работает отлично.`;
       trendColor = '#34c759';
     } else if (dM > 0.3 && dF > 0.5) {
-      trendTitle = 'Массонабор с приростом жира';
-      trendText = `Мышцы растут (+${dM} кг), но жир прибавляется быстрее (+${dF}%). Стоит слегка урезать простые углеводы или добавить 1–2 кардио-сессии в неделю.`;
+      trendTitle = 'Набор веса с приростом жира';
+      trendText = `Мышцы растут (+${dM} кг), но жир прибавляется быстрее (+${dF}%). Слегка урежь простые углеводы или добавь 1 сессию на эллипсе/велотренажере.`;
       trendColor = '#ff9500';
     } else if (dW < -0.5 && dM < -0.3) {
       trendTitle = 'Риск потери мышечной массы';
-      trendText = `Вес снижается (${dW} кг), но уходят и мышцы (${dM} кг). Увеличь долю белка и не опускай калорийность ниже базового обмена (${bmr} ккал).`;
+      trendText = `Вес снижается (${dW} кг), но уходят и мышцы (${dM} кг). На групповых тренировках (Body Pump / Make Body) держи хороший рабочий вес и не опускай рацион ниже ${bmr} ккал.`;
       trendColor = '#ff3b30';
     } else if (dF < -0.3 && dM >= -0.2) {
       trendTitle = 'Чистое жиросжигание';
-      trendText = `Процент жира уверенно падает (${dF}%) при сохранении мышечного корсета (${dM >= 0 ? '+' + dM : dM} кг). Продолжай в том же темпе.`;
+      trendText = `Процент жира уверенно падает (${dF}%) при сохранении мышц (${dM >= 0 ? '+' + dM : dM} кг). Продолжай в том же темпе.`;
       trendColor = '#34c759';
     } else {
       trendTitle = 'Фаза плато / удержания';
-      trendText = `Показатели стабильны (вес ${dW >= 0 ? '+' + dW : dW} кг, жир ${dF >= 0 ? '+' + dF : dF}%). Для сдвига прогресса измени калорийность на 150–200 ккал или обнови программу тренировок.`;
+      trendText = `Показатели стабильны (вес ${dW >= 0 ? '+' + dW : dW} кг, жир ${dF >= 0 ? '+' + dF : dF}%). Для сдвига прогресса скорректируй рацион на 150–200 ккал или добавь вес на штангу в Body Pump.`;
       trendColor = '#007aff';
     }
   }
 
-  const tdee = Math.round(bmr * 1.45);
+  let actMult = 1.48;
+  let actDesc = '2–3 тренировки в неделю + умеренная ходьба';
+  if (userActivity === 'low') {
+    actMult = 1.32;
+    actDesc = '1–2 тренировки в неделю, в основном сидячий день';
+  } else if (userActivity === 'high') {
+    actMult = 1.65;
+    actDesc = '4–5 тренировок в неделю и/или регулярные 10 000 шагов';
+  }
+
+  const tdee = Math.round(bmr * actMult);
   let targetKcal = tdee;
   let protPerKg = 1.8;
   let fatPerKg = 0.9;
-  let splitTitle = 'Рекомпозиция и тонус (3 силовые + 1 кардио)';
-  let splitPlan = new Array(
-    'День 1 (Верх): жим лежа 3×8–10, тяга верхнего блока 3×10–12, жим гантелей сидя 3×10, тяга к поясу 3×10.',
-    'День 2 (Низ + Кор): приседания или жим ногами 4×8–10, румынская тяга 3×10, выпады 3×10 на ногу, планка/пресс 3 подхода.',
-    'День 3 (Full Body): подтягивания или гравитрон 3×8–10, отжимания на брусьях 3×8–12, махи гантелями 3×12–15, сгибания ног 3×12.',
-    'Кардио: 1–2 раза в неделю по 30–40 мин в пульсовой зоне 120–135 уд/мин (быстрая ходьба в горку, эллипс).'
-  );
 
   if (userGoal === 'cut') {
     targetKcal = Math.max(bmr, Math.round(tdee * 0.82));
-    protPerKg = 2.1;
+    protPerKg = 2.0;
     fatPerKg = 0.8;
-    splitTitle = 'Снижение жира и защита мышц (3 силовые + 2–3 кардио)';
-    splitPlan = new Array(
-      'Силовые (3 раза/нед, Верх/Низ или Full Body): базовые движения 3×6–10 с рабочим весом (без перехода на легкие веса и многоповторку), отдых 2–2.5 мин.',
-      'Кардио (2–3 раза/нед): 35–45 мин ходьба на дорожке с уклоном или велотренажер после силовой либо в отдельные дни.',
-      'Бытовая активность: цель 8 000–10 000 шагов ежедневно для мягкого расхода энергии без перегрузки ЦНС.',
-      'Правило безопасности: не опускай рацион ниже базового метаболизма (' + bmr + ' ккал), чтобы не замедлять обмен веществ.'
-    );
   } else if (userGoal === 'bulk') {
     targetKcal = Math.round(tdee * 1.12);
     protPerKg = 1.8;
     fatPerKg = 1.0;
-    splitTitle = 'Набор мышечной массы (3–4 силовые в неделю)';
-    splitPlan = new Array(
-      'День 1 (Грудь + Спина): жим штанги/гантелей 4×6–8, тяга штанги/блока в наклоне 4×8–10, разводка 3×12, пуловер 3×12.',
-      'День 2 (Ноги): приседания 4×6–8, румынская тяга 3×8–10, жим ногами 3×10–12, икры 4×12–15.',
-      'День 3 (Плечи + Руки): армейский жим 4×8–10, махи в стороны 4×12–15, подъем на бицепс 3×10, французский жим 3×10.',
-      'Прогрессия нагрузок: используй двойную прогрессию — сначала доводишь повторы до верхней границы (например, 10), затем добавляешь +2.5 кг.'
-    );
   }
 
   const protG = Math.round(w * protPerKg);
   const fatG = Math.round(w * fatPerKg);
   const carbG = Math.max(60, Math.round((targetKcal - protG * 4 - fatG * 9) / 4));
+
+  let splitTitle = '';
+  let splitPlan = new Array();
+
+  if (userStyle === 'group') {
+    if (userGoal === 'cut') {
+      splitTitle = 'Групповые программы + кардио: Снижение жира';
+      splitPlan = new Array(
+        'Силовые групповые (2 раза/нед — Body Pump или Make Body): дают многоповторный метаболический отклик и удерживают мышцы на дефиците. Не гонись за максимальным темпом в ущерб технике.',
+        'Кор и стабилизация (1 раз/нед — Core): укрепляет глубокие мышцы живота и спины, улучшает осанку и визуально подтягивает талию.',
+        'Кардио-тренажеры (1–2 раза/нед): эллипс или велотренажер по 35–45 мин в спокойном темпе (пульс 120–135 уд/мин) после тренировки или в отдельный день.',
+        'Бытовая активность: в дни без зала старайся добирать 10 000 шагов — это главный безопасный инструмент расхода жира без переутомления.'
+      );
+    } else if (userGoal === 'bulk') {
+      splitTitle = 'Групповые программы + эллипс: Набор мышечной массы';
+      splitPlan = new Array(
+        'Приоритет на Body Pump (2–3 раза/нед): это главный инструмент роста мышц в групповом формате. Плавно увеличивай вес дисков на штанге (присед, грудь, спина) каждые 2–3 недели.',
+        'Make Body и Core (1 раз/нед): используй для проработки стабилизаторов, но не ставь подряд перед тяжелым Body Pump, чтобы мышцы успевали восстанавливаться.',
+        'Кардио и шаги: сократи длинный эллипс/велотренажер до 15–20 мин легкой разминки/заминки, а 10 000 шагов используй для аппетита и восстановления, не уходя в дефицит калорий.',
+        'Важный нюанс групповых: так как в Body Pump много повторений (60–100 за трек), для реального роста мышц критически важен профицит калорий (' + targetKcal + ' ккал) и достаток белка (' + protG + ' г).'
+      );
+    } else {
+      splitTitle = 'Групповые программы + кардио: Рекомпозиция и тонус';
+      splitPlan = new Array(
+        'Силовой блок (2 раза/нед): 1 тренировка Body Pump (акцент на базовую силовую выносливость с весом) + 1 тренировка Make Body (функциональная нагрузка на все тело).',
+        'Центр тела (1 раз/нед): занятие Core для укрепления пресса и поясницы — можно ставить в один день с легким кардио.',
+        'Кардио-тренажеры (1–2 раза/нед): 30–40 мин на эллипсе или велотренажере на умеренном сопротивлении для тренировки сердца и выносливости.',
+        'Активность вне зала: 8 000–10 000 шагов в свободные дни поддерживают расход энергии и ускоряют восстановление между групповыми.'
+      );
+    }
+  } else {
+    if (userGoal === 'cut') {
+      splitTitle = 'Тренажерный зал: Снижение жира и защита мышц';
+      splitPlan = new Array(
+        'Силовые (3 раза/нед, Верх/Низ или Full Body): базовые упражнения 3×6–10 с рабочим весом, отдых 2–2.5 мин между подходами.',
+        'Кардио (2–3 раза/нед): 35–45 мин на эллипсе, велотренажере или дорожке с уклоном в зоне пульса 120–135 уд/мин.',
+        'Бытовая активность: 10 000 шагов ежедневно для стабильного дефицита без стресса для нервной системы.',
+        'Контроль восстановления: не опускай калорийность ниже базового обмена (' + bmr + ' ккал).'
+      );
+    } else if (userGoal === 'bulk') {
+      splitTitle = 'Тренажерный зал: Набор мышечной массы';
+      splitPlan = new Array(
+        'День 1 (Грудь + Спина): жим штанги/гантелей 4×6–8, тяга блока/штанги 4×8–10, разводка 3×12, пуловер 3×12.',
+        'День 2 (Ноги): приседания или жим ногами 4×6–8, румынская тяга 3×8–10, сгибания ног 3×12, икры 4×12–15.',
+        'День 3 (Плечи + Руки): жим гантелей сидя 4×8–10, махи в стороны 4×12–15, бицепс 3×10, трицепс 3×10.',
+        'Двойная прогрессия: доводишь повторы до верхней границы диапазона, затем добавляешь +2.5 кг на снаряд.'
+      );
+    } else {
+      splitTitle = 'Тренажерный зал: Рекомпозиция и тонус';
+      splitPlan = new Array(
+        'День 1 (Верх): жим лежа 3×8–10, тяга верхнего блока 3×10–12, жим сидя 3×10, горизонтальная тяга 3×10.',
+        'День 2 (Низ + Кор): жим ногами или присед 4×8–10, румынская тяга 3×10, выпады 3×10 на ногу, пресс/планка 3 подхода.',
+        'День 3 (Full Body): подтягивания/гравитрон 3×8–10, брусья 3×8–12, махи гантелями 3×12–15, сгибания ног 3×12.',
+        'Кардио: 1–2 раза в неделю по 30 мин на эллипсе или велотренажере + 10 000 шагов в дни отдыха.'
+      );
+    }
+  }
 
   const segNotes = new Array();
   let latestWithSeg = null;
@@ -439,14 +502,20 @@ function renderCoachTab() {
       const armDiff = Math.abs(s.mLA.pct - s.mRA.pct);
       if (armDiff >= 4) {
         const weakArm = s.mLA.pct < s.mRA.pct ? 'левая рука' : 'правая рука';
-        segNotes.push(`<b>Асимметрия рук (${armDiff.toFixed(1)}%):</b> отстает ${weakArm}. Используй гантели вместо штанги и начинай каждый подход со слабой руки.`);
+        const tip = userStyle === 'group'
+          ? 'В Body Pump и Make Body следи, чтобы сильная рука не забирала нагрузку на себя при жимах и тягах штанги; при работе с гантелями бери вес по слабой руке.'
+          : 'Используй гантели вместо штанги и начинай каждый подход со слабой руки.';
+        segNotes.push(`<b>Асимметрия рук (${armDiff.toFixed(1)}%):</b> отстает ${weakArm}. ${tip}`);
       }
     }
     if (s.mLegsL && s.mRL) {
       const legDiff = Math.abs(s.mLegsL.pct - s.mRL.pct);
       if (legDiff >= 4) {
         const weakLeg = s.mLegsL.pct < s.mRL.pct ? 'левая нога' : 'правая нога';
-        segNotes.push(`<b>Асимметрия ног (${legDiff.toFixed(1)}%):</b> отстает ${weakLeg}. Добавь болгарские выпады или жим одной ногой, начиная с отстающей.`);
+        const tip = userStyle === 'group'
+          ? 'На треках с выпадами в Body Pump / Make Body начинай подход с отстающей ноги и контролируй равный толчок обеими стопами в приседаниях.'
+          : 'Добавь болгарские выпады или жим одной ногой, начиная с отстающей.';
+        segNotes.push(`<b>Асимметрия ног (${legDiff.toFixed(1)}%):</b> отстает ${weakLeg}. ${tip}`);
       }
     }
     const zones = new Array(
@@ -456,22 +525,48 @@ function renderCoachTab() {
     ).sort((a, b) => a.pct - b.pct);
 
     if (zones.at(0).pct < 96) {
-      segNotes.push(`<b>Приоритетная группа мышц — ${zones.at(0).name} (${zones.at(0).pct.toFixed(0)}% от нормы):</b> ставь упражнения на эту зону первыми в тренировке, пока запас сил максимальный.`);
+      const zName = zones.at(0).name;
+      const zTip = userStyle === 'group'
+        ? (zName === 'руки' ? 'на треках бицепса/трицепса/плеч в Body Pump бери чуть более ощутимый вес, не халтуря на последних повторениях.'
+          : zName === 'ноги' ? 'в приседаниях и выпадах на групповых держи полную амплитуду и постепенно добавляй вес на штангу.'
+          : 'не пропускай тренировки Core и треки на спину/грудь в Body Pump.')
+        : 'ставь упражнения на эту зону первыми в тренировке, пока запас сил максимальный.';
+      segNotes.push(`<b>Отстающая зона — ${zName} (${zones.at(0).pct.toFixed(0)}% от нормы):</b> ${zTip}`);
     }
     if ((s.fTrunk && s.fTrunk.pct > 110) || visc >= 5) {
-      segNotes.push(`<b>Центральный / висцеральный жир (торс ${s.fTrunk ? s.fTrunk.pct + '%' : ''}, висц. ${visc}):</b> сократи жидкие калории и сахар, добавь 2 спокойные кардио-сессии по 30 мин.`);
+      segNotes.push(`<b>Жир в области торса (${s.fTrunk ? s.fTrunk.pct + '%' : ''}, висц. ${visc}):</b> тренировки Core укрепляют мышцы, но не сжигают жир локально — здесь лучше всего сработают регулярные 10 000 шагов, эллипс и контроль быстрых углеводов.`);
     }
   }
 
   if (!segNotes.length) {
-    segNotes.push('Мышечный баланс по сегментам симметричный (разница между сторонами в пределах нормы). Поддерживай равномерную нагрузку на верх и низ тела.');
+    segNotes.push('Мышечный баланс по сегментам симметричный (разница между сторонами в пределах нормы). Твоя связка групповых тренировок, кардио и шагов дает равномерное развитие.');
   }
 
+  const pillBtn = (active, label, onclick) =>
+    `<button class="period-btn" style="background:${active ? '#ff5500' : '#e5e5ea'}; color:${active ? '#fff' : '#1c1c1e'}; border-radius:10px; padding:8px 4px; font-size:12px;" onclick="${onclick}">${label}</button>`;
+
   return `
-    <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:12px;">
-      <button class="period-btn ${userGoal === 'cut' ? 'active' : ''}" style="background:${userGoal === 'cut' ? '#ff5500' : '#e5e5ea'}; color:${userGoal === 'cut' ? '#fff' : '#1c1c1e'}; border-radius:10px; padding:9px 4px;" onclick="setGoal('cut')">Сброс жира</button>
-      <button class="period-btn ${userGoal === 'recomp' ? 'active' : ''}" style="background:${userGoal === 'recomp' ? '#ff5500' : '#e5e5ea'}; color:${userGoal === 'recomp' ? '#fff' : '#1c1c1e'}; border-radius:10px; padding:9px 4px;" onclick="setGoal('recomp')">Удержание</button>
-      <button class="period-btn ${userGoal === 'bulk' ? 'active' : ''}" style="background:${userGoal === 'bulk' ? '#ff5500' : '#e5e5ea'}; color:${userGoal === 'bulk' ? '#fff' : '#1c1c1e'}; border-radius:10px; padding:9px 4px;" onclick="setGoal('bulk')">Набор массы</button>
+    <div class="chart-box" style="margin-top:12px; padding:12px;">
+      <div class="card-title" style="margin-bottom:6px;">1. Твоя цель</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+        ${pillBtn(userGoal === 'cut', 'Сброс жира', "setGoal('cut')")}
+        ${pillBtn(userGoal === 'recomp', 'Удержание', "setGoal('recomp')")}
+        ${pillBtn(userGoal === 'bulk', 'Набор массы', "setGoal('bulk')")}
+      </div>
+
+      <div class="card-title" style="margin:12px 0 6px 0;">2. Уровень активности (зал + 10К шагов)</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px;">
+        ${pillBtn(userActivity === 'low', 'Низкий (1–2)', "setActivity('low')")}
+        ${pillBtn(userActivity === 'med', 'Средний (3–4)', "setActivity('med')")}
+        ${pillBtn(userActivity === 'high', 'Высокий (5+)', "setActivity('high')")}
+      </div>
+      <div style="font-size:11px; color:#8e8e93; margin-top:5px;">${actDesc}</div>
+
+      <div class="card-title" style="margin:12px 0 6px 0;">3. Формат тренировок</div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+        ${pillBtn(userStyle === 'group', 'Групповые + кардио', "setStyle('group')")}
+        ${pillBtn(userStyle === 'gym', 'Тренажерный зал', "setStyle('gym')")}
+      </div>
     </div>
 
     <div class="chart-box">
@@ -483,7 +578,7 @@ function renderCoachTab() {
     </div>
 
     <div class="chart-box">
-      <div class="card-title">Расчет питания под цель (базовый обмен ${bmr} ккал)</div>
+      <div class="card-title">Питание под цель (база ${bmr} ккал • расход ~${tdee} ккал)</div>
       <div style="font-size:24px; font-weight:700; margin:4px 0 10px 0;">${targetKcal} <span style="font-size:14px; font-weight:500; color:#8e8e93;">ккал / день</span></div>
       <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
         <div class="seg-item" style="text-align:center;">
