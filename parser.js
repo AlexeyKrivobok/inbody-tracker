@@ -66,7 +66,6 @@ function parseDDXReport(raw) {
     bmr: grab(/Обмен веществ\s+(\d+(?:[.,]\d+)?)\s*ккал/i),
     score: grab(/Оценка InBody\s+(\d+(?:[.,]\d+)?)\s*\/\s*100/i),
     seg: extractAllSegments(text),
-    rawTail: text.slice(-450)
   };
 }
 
