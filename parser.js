@@ -16,26 +16,22 @@ function detectGender(txt) {
   return null;
 }
 
-function grabPart(z, lbl) {
-  const rxL = new RegExp(lbl.replace(' ', '\\s+'), 'i');
-  const mL = z.match(rxL);
-  if (!mL) return null;
-  const i = mL.index;
-  const sub = lbl.includes('нога') ? z.slice(Math.max(0, i - 110), i + 30) : z.slice(i, i + 90);
-  const m = Array.from(sub.matchAll(/(\d+(?:[.,]\d+)?)\s*кг.{0,40}?\(?(\d+(?:[.,]\d+)?)\s*%|\(?(\d+(?:[.,]\d+)?)\s*%\)?.{0,40}?(\d+(?:[.,]\d+)?)\s*кг/gi));
-  const hit = lbl.includes('нога') ? m.at(-1) : m.at(0);
-  return hit ? { kg: parseFloat((hit.at(1) || hit.at(4)).replace(',', '.')), pct: parseFloat((hit.at(2) || hit.at(3)).replace(',', '.')) } : null;
-}
-
 function extractAllSegments(txt) {
-  const c = txt.replace(/Содержание\s+(?:мышц|жира)\s+\d+(?:[.,]\d+)?\s*кг/gi, ' ');
-  const mM = c.match(/Содержание\s+мышц/i), mF = c.match(/Содержание\s+жира/i);
-  const mp = mM ? mM.index : -1, fp = mF ? mF.index : -1;
-  const mz = mp !== -1 ? c.slice(mp, fp > mp ? fp : c.length) : '';
-  const fz = fp !== -1 ? c.slice(fp) : '';
-  const mk = (z, t, f) => { const v = grabPart(z, t); return v ? { kg: v.kg, pct: v.pct, status: getStatusLabel(v.pct, f) } : null; };
-  const res = { mLA: mk(mz, 'Левая рука', false), mRA: mk(mz, 'Правая рука', false), mTrunk: mk(mz, 'Торс', false), mLegsL: mk(mz, 'Левая нога', false), mRL: mk(mz, 'Правая нога', false), fLA: mk(fz, 'Левая рука', true), fRA: mk(fz, 'Правая рука', true), fTrunk: mk(fz, 'Торс', true), fLL: mk(fz, 'Левая нога', true), fRL: mk(fz, 'Правая нога', true) };
-  return Object.values(res).some(Boolean) ? res : null;
+  const pos = txt.search(/Содержание\s+мышц/i);
+  if (pos === -1) return null;
+  const tail = txt.slice(pos).replace(/Содержание\s+(?:мышц|жира)\s+\d+(?:[.,]\d+)?\s*кг/gi, ' ');
+  const rx = /(\d+(?:[.,]\d+)?)\s*кг\s*(?:[А-Яа-яЁё]+\s+){0,3}\(?(\d+(?:[.,]\d+)?)\s*%|\(?(\d+(?:[.,]\d+)?)\s*%\)?\s*(?:[А-Яа-яЁё]+\s+){0,3}(\d+(?:[.,]\d+)?)\s*кг/gi;
+  const pairs = Array.from(tail.matchAll(rx)).map(m => {
+    const kg = parseFloat((m.at(1) || m.at(4)).replace(',', '.'));
+    const pct = parseFloat((m.at(2) || m.at(3)).replace(',', '.'));
+    return { kg, pct };
+  }).filter(p => p.kg < 45 && p.pct > 15 && p.pct < 260);
+  if (pairs.length < 10) return null;
+  const mk = (i, fat) => ({ kg: pairs.at(i).kg, pct: pairs.at(i).pct, status: getStatusLabel(pairs.at(i).pct, fat) });
+  return {
+    mLA: mk(0, false), mRA: mk(1, false), mTrunk: mk(2, false), mLegsL: mk(3, false), mRL: mk(4, false),
+    fLA: mk(5, true), fRA: mk(6, true), fTrunk: mk(7, true), fLL: mk(8, true), fRL: mk(9, true)
+  };
 }
 
 function calcAvg(arr, key) {
