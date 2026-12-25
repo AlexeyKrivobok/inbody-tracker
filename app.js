@@ -1,7 +1,7 @@
 const STORAGE_KEY = 'ddx_inbody_records';
 const GOAL_KEY = 'ddx_inbody_goal', ACT_KEY = 'ddx_inbody_activity', STYLE_KEY = 'ddx_inbody_style';
 const GENDER_KEY = 'ddx_inbody_gender', GENDER_SRC_KEY = 'ddx_inbody_gender_src';
-const APP_VERSION = 'v4.4';
+const APP_VERSION = 'v4.5';
 
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = new Array(), activePeriod = 'last', selectedDate = null;
@@ -9,9 +9,7 @@ let userGoal = localStorage.getItem(GOAL_KEY) || 'recomp', userActivity = localS
 let userStyle = localStorage.getItem(STYLE_KEY) || 'group', userGender = localStorage.getItem(GENDER_KEY) || 'male';
 let genderSource = localStorage.getItem(GENDER_SRC_KEY) || 'manual';
 
-function el(name, attrs, body) {
-  return `<${name}${attrs ? ' ' + attrs : ''}>${body || ''}</${name}>`;
-}
+function el(name, attrs, body) { return `<${name}${attrs ? ' ' + attrs : ''}>${body || ''}</${name}>`; }
 
 function initHeaderBadge() {
   const span = document.querySelector('h1 span');
@@ -55,7 +53,6 @@ function getFilteredRecords() {
   const res = records.filter(r => r.timestamp >= cutoff);
   return res.length ? res : records;
 }
-
 document.getElementById('fileInput').addEventListener('change', async (e) => {
   const files = Array.from(e.target.files);
   if (!files.length) return;
@@ -115,58 +112,21 @@ function exportBackup() {
   const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a); URL.revokeObjectURL(url);
   statusEl.textContent = `Сохранен: ${name}`;
 }
-function parseNumber(s) { return s ? parseFloat(s.replace(',', '.')) : null; }
-function getStatusLabel(p) { return p === null ? 'Норма' : p < 90 ? 'Ниже нормы' : p > 110 ? 'Выше нормы' : 'Норма'; }
-function detectGender(t) { return (/Пол\s*Жен|Женский/i.test(t)) ? 'female' : (/Пол\s*Муж|Мужской/i.test(t)) ? 'male' : null; }
 
-function parseSegments(text) {
-  const sIdx = Math.max(text.indexOf('Содержание Жира'), text.indexOf('Содержание мышц'));
-  const area = sIdx !== -1 ? text.slice(sIdx) : text;
-  const res = new Array();
-  const rx = /(?:([\d.,]+)\s*кг(?:\s*(?:Норма|Ниже нормы|Выше нормы|Торс|Левая рука|Правая рука|Левая нога|Правая нога))*\s*\(?([\d.,]+)\s*%|([\d.,]+)\s*%(?:\s*(?:Норма|Ниже нормы|Выше нормы|Торс|Левая рука|Правая рука|Левая нога|Правая нога))*\s*([\d.,]+)\s*кг)/gi;
-  let m;
-  while ((m = rx.exec(area)) !== null) {
-    const kg = m.at(1) ? parseNumber(m.at(1)) : parseNumber(m.at(4));
-    const pct = m.at(1) ? parseNumber(m.at(2)) : parseNumber(m.at(3));
-    if (kg > 0.05 && kg < 45 && pct > 20 && pct < 250) res.push({ kg, pct, status: getStatusLabel(pct) });
-  }
-  if (res.length < 10) return null;
-  const p = res.slice(-10);
-  return text.includes('Левая рука')
-    ? { mLA: p.at(0), mRA: p.at(1), mTrunk: p.at(2), mLegsL: p.at(3), mRL: p.at(4), fLA: p.at(5), fRA: p.at(6), fTrunk: p.at(7), fLL: p.at(8), fRL: p.at(9) }
-    : { mLA: p.at(0), mRA: p.at(1), mTrunk: p.at(2), mLegsL: p.at(3), mRL: p.at(4), fLA: p.at(5), fTrunk: p.at(6), fRA: p.at(7), fLL: p.at(8), fRL: p.at(9) };
-}
-
-function parseDDXReport(raw) {
-  const text = raw.replace(/\s+/g, ' '), m = text.match(/Дата\s+(\d{2})\.(\d{2})\.(\d{2})/);
-  if (!m) return null;
-  const grab = (rx) => { const r = text.match(rx); return r ? parseNumber(r.at(1)) : null; };
-  return {
-    date: `${m.at(1)}.${m.at(2)}.${m.at(3)}`,
-    timestamp: new Date(2000 + parseInt(m.at(3)), parseInt(m.at(2)) - 1, parseInt(m.at(1))).getTime(),
-    gender: detectGender(text),
-    weight: grab(/Вес[,\s]+кг\s+([\d.,]+)/i) || grab(/Вес\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*кг/i),
-    muscle: grab(/Мышцы[,\s]+кг\s+([\d.,]+)/i) || grab(/Мышцы\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*кг/i),
-    fatPct: grab(/Жир[,\s]+%\s+([\d.,]+)/i) || grab(/Жир\s+(?:Норма|Ниже нормы|Выше нормы)?\s*([\d.,]+)\s*%/i),
-    visceral: grab(/Висцеральный жир\s+(?:Ниже нормы|Норма|Выше нормы)?\s*([\d.,]+)/i),
-    water: grab(/Вода\s+([\d.,]+)\s*л/i), bmr: grab(/Обмен веществ\s+([\d.,]+)/i),
-    score: grab(/Оценка InBody\s+(\d+)\s*\/\s*100/i), seg: parseSegments(text)
-  };
-}
-
-function calcAvg(list, k) { const v = list.map(r => r[k]).filter(x => x !== null && !isNaN(x)); return v.length ? +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1) : null; }
 function formatDelta(c, p, u = '', inv = false) {
   if (c == null || p == null) return el('span', 'style="color:#8e8e93"', '—');
   const d = +(c - p).toFixed(2);
   if (d === 0) return el('span', 'style="color:#1c1c1e"', 'без изм.');
   return el('span', `style="color:${(inv ? d < 0 : d > 0) ? '#34c759' : '#ff3b30'}"`, `${d > 0 ? '+' : ''}${d} ${u}`);
 }
+
 function colorCell(c, p, s = '', inv = false, b = false) {
   if (c == null) return el('span', 'style="color:#8e8e93"', '-');
   let col = '#1c1c1e';
   if (p != null) { const d = +(c - p).toFixed(2); if (d !== 0) col = (inv ? d < 0 : d > 0) ? '#34c759' : '#ff3b30'; }
   return el('span', `style="color:${col};font-weight:${col !== '#1c1c1e' ? '600' : 'normal'}"`, b ? el('b', '', `${c}${s}`) : `${c}${s}`);
 }
+
 function clearData() { if (confirm('Удалить все замеры?')) { records = new Array(); selectedDate = null; localStorage.removeItem(STORAGE_KEY); document.getElementById('status').textContent = ''; render(); } }
 function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) {
   const ds = new Array({ label: `${name} (${unit})`, data, borderColor: color, backgroundColor: fill, borderWidth: 2.5, pointRadius: 4, pointBackgroundColor: color, fill: true, tension: 0.25 });
@@ -176,8 +136,8 @@ function buildSingleMetricChart(id, labels, data, avg, name, unit, color, fill) 
 
 function renderSegBlock(title, sub, items, inv, baseCol) {
   const cards = items.map(it => {
-    const pct = it.curr ? it.curr.pct : 0, w = Math.min(100, Math.max(8, Math.round((pct / 130) * 100))), st = it.curr ? (it.curr.status || getStatusLabel(pct)) : '';
-    let col = baseCol; if (!inv && pct < 90) col = '#ff9500'; if (inv && pct > 110) col = '#ff3b30'; if (inv && pct < 90) col = '#34c759';
+    const pct = it.curr ? it.curr.pct : 0, w = Math.min(100, Math.max(8, Math.round((pct / 130) * 100))), st = it.curr ? (it.curr.status || getStatusLabel(pct, inv)) : '';
+    let col = baseCol; if (!inv && pct < 90) col = '#ff9500'; if (inv && pct > 115) col = '#ff3b30'; if (inv && pct < 85) col = '#34c759';
     const top = el('div', 'style="display:flex;justify-content:space-between;align-items:baseline;gap:4px;"', el('span', 'class="seg-name" style="white-space:nowrap;"', it.name) + el('span', 'style="font-size:11px;color:#8e8e93;white-space:nowrap;"', st));
     const mid = el('div', 'style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px;"', el('span', 'class="seg-val" style="margin:0;"', it.curr ? it.curr.kg + ' кг' : '—') + el('span', 'class="seg-sub" style="margin:0;"', formatDelta(it.curr?.kg, it.prev?.kg, 'кг', inv)));
     const bar = el('div', 'style="width:100%;height:5px;background:#e5e5ea;border-radius:3px;overflow:hidden;margin-top:6px;"', el('div', `style="width:${w}%;height:100%;background:${col};border-radius:3px;"`));
