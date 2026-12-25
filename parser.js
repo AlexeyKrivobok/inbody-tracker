@@ -75,6 +75,6 @@ function parseDDXReport(raw) {
     water: grab(/Вода\s+(\d+(?:[.,]\d+)?)\s*л/i),
     bmr: grab(/Обмен веществ\s+(\d+(?:[.,]\d+)?)\s*ккал/i),
     score: grab(/Оценка InBody\s+(\d+(?:[.,]\d+)?)\s*\/\s*100/i),
-    seg: extractAllSegments(text)
+    
   };
 }
