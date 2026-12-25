@@ -15,17 +15,16 @@ function detectGender(txt) {
   if (/Пол\s*М|Мужской/i.test(txt)) return 'male';
   return null;
 }
-
-function grabPart(zone, title) {
-  const pos = zone.indexOf(title);
-  if (pos === -1) return null;
-  const isLeg = title.includes('нога');
-  const sub = isLeg ? zone.slice(Math.max(0, pos - 85), pos + 15) : zone.slice(pos, pos + 75);
-  const rx = /(\d+(?:[.,]\d+)?)\s*кг.{0,35}?\(?(\d+(?:[.,]\d+)?)\s*%|\(?(\d+(?:[.,]\d+)?)\s*%\)?.{0,35}?(\d+(?:[.,]\d+)?)\s*кг/gi;
-  const all = Array.from(sub.matchAll(rx));
-  const hit = isLeg ? all.at(-1) : all.at(0);
+function grabPart(z, lbl) {
+  const i = z.indexOf(lbl);
+  if (i === -1) return null;
+  const sub = lbl.includes('нога') ? z.slice(Math.max(0, i - 95), i + 20) : z.slice(i, i + 80);
+  const m = Array.from(sub.matchAll(/(\d+(?:[.,]\d+)?)\s*кг.{0,35}?\(?(\d+(?:[.,]\d+)?)\s*%|\(?(\d+(?:[.,]\d+)?)\s*%\)?.{0,35}?(\d+(?:[.,]\d+)?)\s*кг/gi));
+  const hit = lbl.includes('нога') ? m.at(-1) : m.at(0);
   return hit ? { kg: parseFloat((hit.at(1) || hit.at(4)).replace(',', '.')), pct: parseFloat((hit.at(2) || hit.at(3)).replace(',', '.')) } : null;
 }
+
+
 function extractAllSegments(rawText) {
   const clean = rawText.replace(/Содержание\s+(?:мышц|Жира)\s+\d+(?:[.,]\d+)?\s*кг/g, ' ');
   const mPos = clean.indexOf('Содержание мышц');
