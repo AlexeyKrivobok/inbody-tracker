@@ -1,7 +1,10 @@
 const STORAGE_KEY = 'ddx_inbody_records';
 const GOAL_KEY = 'ddx_inbody_goal', ACT_KEY = 'ddx_inbody_activity', STYLE_KEY = 'ddx_inbody_style';
 const GENDER_KEY = 'ddx_inbody_gender', GENDER_SRC_KEY = 'ddx_inbody_gender_src';
-const APP_VERSION = 'v4.5';
+const appScript = document.querySelector('script[src*="app.js"]');
+const verMatch = appScript ? appScript.src.match(/[?&]v=(\d+)/) : null;
+const APP_VERSION = verMatch ? 'v' + (parseInt(verMatch.at(1), 10) / 10).toFixed(1) : 'v4.6';
+
 
 let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
 let charts = new Array(), activePeriod = 'last', selectedDate = null;
