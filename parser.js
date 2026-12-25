@@ -44,6 +44,7 @@ function calcAvg(arr, key) {
   return +(vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(1);
 }
 
+
 function parseDDXReport(raw) {
   if (!raw) return null;
   const text = raw.replace(/\s+/g, ' ').trim();
@@ -70,6 +71,6 @@ function parseDDXReport(raw) {
     score: grab(/Оценка InBody\s+(\d+(?:[.,]\d+)?)\s*\/\s*100/i),
     seg: extractAllSegments(text),
     rawTail: text.slice(-450)
-
   };
 }
+
