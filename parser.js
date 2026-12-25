@@ -15,24 +15,28 @@ function detectGender(txt) {
   if (/Пол\s*М|Мужской/i.test(txt)) return 'male';
   return null;
 }
+
 function grabPart(z, lbl) {
-  const i = z.indexOf(lbl);
-  if (i === -1) return null;
-  const sub = lbl.includes('нога') ? z.slice(Math.max(0, i - 95), i + 20) : z.slice(i, i + 80);
-  const m = Array.from(sub.matchAll(/(\d+(?:[.,]\d+)?)\s*кг.{0,35}?\(?(\d+(?:[.,]\d+)?)\s*%|\(?(\d+(?:[.,]\d+)?)\s*%\)?.{0,35}?(\d+(?:[.,]\d+)?)\s*кг/gi));
+  const rxL = new RegExp(lbl.replace(' ', '\\s+'), 'i');
+  const mL = z.match(rxL);
+  if (!mL) return null;
+  const i = mL.index;
+  const sub = lbl.includes('нога') ? z.slice(Math.max(0, i - 110), i + 30) : z.slice(i, i + 90);
+  const m = Array.from(sub.matchAll(/(\d+(?:[.,]\d+)?)\s*кг.{0,40}?\(?(\d+(?:[.,]\d+)?)\s*%|\(?(\d+(?:[.,]\d+)?)\s*%\)?.{0,40}?(\d+(?:[.,]\d+)?)\s*кг/gi));
   const hit = lbl.includes('нога') ? m.at(-1) : m.at(0);
   return hit ? { kg: parseFloat((hit.at(1) || hit.at(4)).replace(',', '.')), pct: parseFloat((hit.at(2) || hit.at(3)).replace(',', '.')) } : null;
 }
 
 function extractAllSegments(txt) {
-  const c = txt.replace(/Содержание\s+(?:мышц|Жира)\s+\d+(?:[.,]\d+)?\s*кг/g, ' ');
-  const mp = c.indexOf('Содержание мышц'), fp = c.indexOf('Содержание Жира');
-  const mz = mp !== -1 ? c.slice(mp, fp > mp ? fp : c.length) : '', fz = fp !== -1 ? c.slice(fp) : '';
+  const c = txt.replace(/Содержание\s+(?:мышц|жира)\s+\d+(?:[.,]\d+)?\s*кг/gi, ' ');
+  const mM = c.match(/Содержание\s+мышц/i), mF = c.match(/Содержание\s+жира/i);
+  const mp = mM ? mM.index : -1, fp = mF ? mF.index : -1;
+  const mz = mp !== -1 ? c.slice(mp, fp > mp ? fp : c.length) : '';
+  const fz = fp !== -1 ? c.slice(fp) : '';
   const mk = (z, t, f) => { const v = grabPart(z, t); return v ? { kg: v.kg, pct: v.pct, status: getStatusLabel(v.pct, f) } : null; };
   const res = { mLA: mk(mz, 'Левая рука', false), mRA: mk(mz, 'Правая рука', false), mTrunk: mk(mz, 'Торс', false), mLegsL: mk(mz, 'Левая нога', false), mRL: mk(mz, 'Правая нога', false), fLA: mk(fz, 'Левая рука', true), fRA: mk(fz, 'Правая рука', true), fTrunk: mk(fz, 'Торс', true), fLL: mk(fz, 'Левая нога', true), fRL: mk(fz, 'Правая нога', true) };
   return Object.values(res).some(Boolean) ? res : null;
 }
-
 
 function calcAvg(arr, key) {
   const vals = arr.map(r => r[key]).filter(v => v != null && !isNaN(v));
