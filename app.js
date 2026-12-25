@@ -174,7 +174,8 @@ function render() {
   if (isLast && tIdx > 0) { for (let i = tIdx - 1; i >= 0; i--) if (records.at(i).seg) { segCmp = records.at(i); break; } }
   else if (!isLast && (!first.seg || first.date === last.date)) { for (let i = 0; i < view.length - 1; i++) if (view.at(i).seg) { segCmp = view.at(i); break; } }
 
-  let segHTML = el('div', 'class="chart-box" style="font-size:13px;color:#8e8e93;"', 'Для этого замера сегменты не загружены.');
+  let segHTML = el('div', 'class="chart-box" style="font-size:13px;color:#8e8e93;"', last.rawTail || 'Для этого замера сегменты не загружены.'
+);
   if (last.seg) {
     const s = last.seg, p = (segCmp && segCmp.seg && segCmp.date !== last.date) ? segCmp.seg : {}, lbl = p.mLA ? `изм. с ${segCmp.date}` : 'нет базы';
     segHTML = renderSegBlock('Сегменты: Мышцы', lbl, new Array({ name: 'Левая рука', curr: s.mLA, prev: p.mLA }, { name: 'Правая рука', curr: s.mRA, prev: p.mRA }, { name: 'Торс', curr: s.mTrunk, prev: p.mTrunk, full: true }, { name: 'Левая нога', curr: s.mLegsL, prev: p.mLegsL }, { name: 'Правая нога', curr: s.mRL, prev: p.mRL }), false, '#34c759')
